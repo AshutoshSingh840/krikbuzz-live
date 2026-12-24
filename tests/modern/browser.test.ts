@@ -47,11 +47,174 @@ async function noOverflow(p: Page) {
   assert.ok(s.actual <= s.width, `horizontal scroll at ${s.width}px: ${s.actual}`);
 }
 
+const themeToggle = (p: Page) => p.getByRole('button', { name: /^Switch to (light|dark) mode$/ });
+const themeAction = (p: Page) => themeToggle(p).getAttribute('aria-label');
+
+async function checkHeaderActions(p: Page, alerts: boolean, widths: number[]) {
+  for (const width of widths) {
+    await p.setViewportSize({ width, height: 740 });
+    const auth = await p.locator('#auth-btn').boundingBox();
+    const theme = await themeToggle(p).boundingBox();
+    const push = await p.locator('#push-btn').boundingBox();
+    assert.ok(auth && theme, `both main header actions visible at ${width}px`);
+    assert.equal(Boolean(push), alerts);
+    assert.equal(theme.width, 44, 'theme target is square');
+    for (const [left, right] of push ? [[push, theme], [theme, auth]] : [[theme, auth]]) {
+      assert.equal(left.height, 44);
+      assert.equal(right.height, 44);
+      assert.ok(Math.abs(left.y - right.y) < 0.5, `controls share one centreline at ${width}px`);
+      assert.ok(Math.abs(right.x - (left.x + left.width) - 8) < 0.5, `consistent gap at ${width}px`);
+    }
+    assert.ok(auth.x + auth.width <= width - 16, `actions respect the header inset at ${width}px`);
+    await noOverflow(p);
+  }
+}
+const backgroundColor = (p: Page, selector: string) => p.locator(selector).evaluate(el => getComputedStyle(el).backgroundColor);
+const canvasColor = (p: Page) => backgroundColor(p, 'body');
+
 describe('React browser flows', { skip }, () => {
+  test('320px: device theme, keyboard toggle, saved override and tab sync', { timeout: 30_000 }, () => scenario(async (p, ctx, { base }) => {
+    await p.emulateMedia({ colorScheme: 'light' });
+    const response = await p.goto(base);
+    assert.match(response?.headers()['content-security-policy'] ?? '', /script-src 'self'; style-src 'self';/);
+    await live(p);
+    const theme = themeToggle(p);
+    assert.equal(await p.locator('#profile-label').evaluate(el => el.scrollWidth <= el.clientWidth), true, 'Sign in is not truncated at 320px');
+    assert.equal(await themeAction(p), 'Switch to dark mode');
+    await checkHeaderActions(p, false, [1440, 601, 600, 320]);
+    const light = await canvasColor(p);
+    assert.equal(light, 'rgb(247, 243, 236)');
+    const resolution = () => p.locator('html').getAttribute('data-theme');
+    assert.equal(await resolution(), null);
+    await p.emulateMedia({ colorScheme: 'dark' });
+    await p.getByRole('button', { name: 'Switch to light mode' }).waitFor();
+    const dark = await canvasColor(p);
+    assert.equal(dark, 'rgb(14, 21, 37)', 'Midnight Navy page');
+    assert.equal(await backgroundColor(p, '.fixture'), 'rgb(26, 37, 57)', 'Midnight Navy card');
+    assert.equal(await backgroundColor(p, '#tablist'), 'rgb(39, 53, 75)', 'Midnight Navy raised surface');
+    for (const surface of ['.masthead', '#scoreboard']) {
+      assert.equal(await backgroundColor(p, surface), 'rgb(22, 24, 27)', `${surface} stays charcoal`);
+    }
+    await noOverflow(p);
+
+    const second = await ctx.newPage();
+    await second.emulateMedia({ colorScheme: 'dark' });
+    await second.goto(base);
+    await themeToggle(second).waitFor();
+    await p.locator('#auth-btn').focus();
+    await p.keyboard.press('Shift+Tab');
+    assert.equal(await theme.evaluate(el => el === document.activeElement && getComputedStyle(el).outlineStyle === 'solid'), true);
+    await p.keyboard.press('Space');
+    assert.equal(await themeAction(p), 'Switch to dark mode');
+    assert.equal(await resolution(), 'light');
+    assert.equal(await canvasColor(p), light);
+    await second.locator('html[data-theme="light"]').waitFor();
+    await second.getByRole('button', { name: 'Switch to dark mode' }).waitFor();
+
+    await theme.click();
+    await p.emulateMedia({ colorScheme: 'light' });
+    assert.equal(await canvasColor(p), dark);
+    // Hold the React bundle to verify the saved override before the app can render.
+    let release!: () => void;
+    const blocked = new Promise<void>(resolve => { release = resolve; });
+    await p.route('**/assets/*.js', async route => { await blocked; await route.continue(); }, { times: 1 });
+    try {
+      await p.reload({ waitUntil: 'commit' });
+      await p.waitForFunction(() => document.documentElement.dataset.theme === 'dark' && document.styleSheets.length > 0);
+      assert.equal(await theme.count(), 0);
+      assert.equal(await canvasColor(p), dark);
+    } finally { release(); }
+    await live(p);
+    assert.equal(await themeAction(p), 'Switch to light mode');
+    await second.evaluate(() => localStorage.removeItem('kb:theme'));
+    await p.locator('html:not([data-theme])').waitFor();
+    assert.equal(await themeAction(p), 'Switch to dark mode');
+    assert.equal(await canvasColor(p), light);
+    await second.close();
+  }));
+
+  test('ink-blot reveal runs both ways, preserves focus and falls back instantly', { timeout: 30_000 }, () => scenario(async (p, _ctx, { base }) => {
+    await p.emulateMedia({ colorScheme: 'light', reducedMotion: 'no-preference' });
+    const mask = p.waitForResponse(response => new URL(response.url()).pathname === '/theme-ink.svg');
+    await p.goto(base); await live(p);
+    assert.equal((await mask).ok(), true);
+    const theme = themeToggle(p);
+    await theme.focus();
+    const root = p.locator('html');
+    const ink = p.locator('html.vt-ink');
+    // Listen before tapping so a slow CI worker cannot miss animationstart.
+    await p.evaluate(() => {
+      document.addEventListener('animationstart', event => {
+        if (event.animationName !== 'theme-ink-reveal' || event.pseudoElement !== '::view-transition-new(root)') return;
+        const root = document.documentElement;
+        const mask = getComputedStyle(root, event.pseudoElement).maskImage;
+        if (mask.includes('/theme-ink.svg')) root.setAttribute('data-ink-observed', root.dataset.theme ?? 'system');
+      });
+    });
+    for (const [next, rgb] of [['dark', 'rgb(14, 21, 37)'], ['light', 'rgb(247, 243, 236)']]) {
+      await theme.click();
+      await p.locator(`html[data-ink-observed="${next}"]`).waitFor();
+      await ink.waitFor({ state: 'detached' });
+      assert.equal(await root.getAttribute('data-theme'), next);
+      assert.equal(await themeAction(p), next === 'dark' ? 'Switch to light mode' : 'Switch to dark mode');
+      assert.equal(await canvasColor(p), rgb);
+      assert.equal(await theme.evaluate(el => el === document.activeElement), true);
+    }
+    assert.equal(await root.evaluate(el => el.style.getPropertyValue('--ink-diameter')), '');
+
+    // Two taps in one event turn must return to light, even before the first snapshot.
+    await theme.evaluate(el => {
+      if (!(el instanceof HTMLButtonElement)) throw new Error('Theme toggle is not a button');
+      el.click();
+      el.click();
+    });
+    assert.equal(await root.getAttribute('data-theme'), 'light');
+    assert.equal(await canvasColor(p), 'rgb(247, 243, 236)');
+    assert.equal(await ink.count(), 0);
+    assert.equal(await themeAction(p), 'Switch to dark mode');
+
+    // Under reduced motion the browser must not dispatch another reveal animation.
+    await p.evaluate(() => document.documentElement.removeAttribute('data-ink-observed'));
+    await p.emulateMedia({ reducedMotion: 'reduce' });
+    await theme.click();
+    assert.equal(await canvasColor(p), 'rgb(14, 21, 37)');
+    assert.equal(await ink.count(), 0);
+    assert.equal(await root.getAttribute('data-ink-observed'), null);
+    await p.evaluate(() => Object.defineProperty(document, 'startViewTransition', { value: undefined }));
+    await p.emulateMedia({ reducedMotion: 'no-preference' });
+    await theme.click();
+    assert.equal(await canvasColor(p), 'rgb(247, 243, 236)');
+    assert.equal(await ink.count(), 0);
+    assert.equal(await p.evaluate(() => localStorage.getItem('kb:theme')), 'light');
+  }));
+
+  test('appearance remains usable with invalid or unavailable storage', { timeout: 30_000 }, () => scenario(async (p, _ctx, { base }) => {
+    await p.emulateMedia({ colorScheme: 'dark' });
+    await p.goto(base); await live(p);
+    const dark = await canvasColor(p);
+    await p.evaluate(() => localStorage.setItem('kb:theme', 'invalid'));
+    await p.reload(); await live(p);
+    assert.equal(await themeAction(p), 'Switch to light mode');
+    assert.equal(await canvasColor(p), dark);
+    await p.addInitScript(() => Object.defineProperty(window, 'localStorage', { get() { throw new DOMException('Storage disabled', 'SecurityError'); } }));
+    await p.reload(); await live(p);
+    assert.equal(await canvasColor(p), dark);
+    await themeToggle(p).click();
+    assert.equal(await themeAction(p), 'Switch to dark mode');
+    assert.notEqual(await canvasColor(p), dark);
+    await p.reload(); await live(p);
+    assert.equal(await themeAction(p), 'Switch to light mode');
+    assert.equal(await canvasColor(p), dark);
+  }));
+
   test('320px: signup, prediction settlement, live feed, chat across tabs, Ask', { timeout: 60_000 }, () => scenario(async (p, ctx, { app, base }) => {
-    await p.goto(base); await live(p); await noOverflow(p);
+    await p.emulateMedia({ colorScheme: 'light' });
+    await p.goto(base); await live(p);
+    await themeToggle(p).click(); await noOverflow(p);
     await account(p, 'qa-fan@example.test', 'test-fan-password', 'QA Fan');
     await text(p, '#profile-label', 'QA Fan');
+    await checkHeaderActions(p, false, [1440, 320]);
+    assert.equal(await p.locator('#profile-label').evaluate(el => el.scrollWidth <= el.clientWidth), true, 'a short account name fits at 320px');
     assert.equal(await p.locator('#admin').isVisible(), false);
     await p.locator('input[name="bucket"]').first().check();
     await p.click('#predict button[type=submit]');
@@ -91,7 +254,10 @@ describe('React browser flows', { skip }, () => {
   }));
 
   test('keyboard dialog, tabs, local profile photo and failed sign-out recovery', { timeout: 60_000 }, () => scenario(async (p, _ctx, { base }) => {
+    await p.route('**/api/push/key', route => route.fulfill({ json: { publicKey: 'test-key' } }));
+    await p.emulateMedia({ colorScheme: 'light' });
     await p.goto(base); await live(p);
+    await themeToggle(p).click();
     await p.locator('#auth-btn').focus(); await p.keyboard.press('Enter');
     await p.locator('#auth-dialog[open]').waitFor();
     assert.equal(await p.locator('#auth-email').evaluate(el => el === document.activeElement), true);
@@ -99,6 +265,11 @@ describe('React browser flows', { skip }, () => {
     assert.equal(await p.locator('#auth-btn').evaluate(el => el === document.activeElement), true);
     await account(p, 'keyboard@fan.test', 'test-fan-password', 'Keyboard Fan');
     await text(p, '#profile-label', 'Keyboard Fan');
+    await p.locator('#push-btn').waitFor();
+    await checkHeaderActions(p, true, [1440, 721, 720, 601, 600, 320]);
+    await p.setViewportSize({ width: 601, height: 740 });
+    assert.equal(await p.locator('#profile-label').evaluate(el => el.scrollWidth <= el.clientWidth), true, 'alerts leave room for the account name at 601px');
+    await p.setViewportSize({ width: 320, height: 740 });
     assert.equal(await p.locator('#auth-btn').evaluate(el => el === document.activeElement), true);
     await p.locator('#tab-feed').focus(); await p.keyboard.press('ArrowRight');
     assert.equal(await p.locator('#tab-chat').getAttribute('aria-selected'), 'true');
@@ -106,7 +277,7 @@ describe('React browser flows', { skip }, () => {
     assert.equal(await p.locator('#tab-ask').getAttribute('aria-selected'), 'true');
     await p.keyboard.press('Home');
     assert.equal(await p.locator('#tab-feed').getAttribute('aria-selected'), 'true');
-    await p.click('#auth-btn');
+    await p.click('#auth-btn'); await noOverflow(p);
     await p.locator('#profile-file').setInputFiles({ name: 'bad.txt', mimeType: 'text/plain', buffer: Buffer.from('bad') });
     await text(p, '#profile-picture-status', 'JPG');
     const png = await p.evaluate(() => {
@@ -125,7 +296,7 @@ describe('React browser flows', { skip }, () => {
     await p.unroute('**/api/auth/logout'); await p.click('#sign-out');
     await text(p, '#auth-confirmation', 'signed out');
     assert.equal(await p.locator('#auth-btn').evaluate(el => el === document.activeElement), true);
-  }));
+  }, 'allow'));
 
   test('panel failure Retry clears the warning and restores leaderboard', { timeout: 30_000 }, () => scenario(async (p, _ctx, { base }) => {
     await p.route('**/api/matches/demo/leaderboard', route => route.fulfill({ status: 503, json: { error: 'Temporary leaderboard error' } }));
@@ -386,8 +557,13 @@ describe('React browser flows', { skip }, () => {
     await p.locator('.feed-item[data-seq="1"]').waitFor();
     await p.waitForFunction(() => !!navigator.serviceWorker.controller && !!localStorage.getItem('kb:snapshot:v1'));
     await p.waitForFunction(() => JSON.parse(localStorage.getItem('kb:snapshot:v1')!).lastSeq === 1);
+    await p.emulateMedia({ colorScheme: 'light' });
+    await themeToggle(p).click();
+    const dark = await canvasColor(p);
     await ctx.setOffline(true);
     await p.reload(); await text(p, '#banner', 'Offline');
+    assert.equal(await themeAction(p), 'Switch to light mode');
+    assert.equal(await canvasColor(p), dark);
     await p.locator('.feed-item[data-seq="1"]').waitFor();
     await app.step(O.one); await app.step(O.wicket);
     await ctx.setOffline(false); await live(p);

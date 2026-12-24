@@ -11,6 +11,7 @@ import { PredictionCard } from './components/PredictionCard';
 import { ProfileMenu } from './components/ProfileMenu';
 import { Scoreboard } from './components/Scoreboard';
 import { Tabs } from './components/Tabs';
+import { ThemeToggle } from './components/ThemeToggle';
 import { useAuth } from './hooks/useAuth';
 import { useMatchCentre } from './hooks/useMatchCentre';
 import { usePush } from './hooks/usePush';
@@ -42,14 +43,15 @@ export function App() {
             <span className="brand-word">Krik<b>Buzz</b></span>
             <span className="brand-live">Live</span>
           </a>
+          <span id="conn" className="conn" data-state={state.conn.state} role="status" aria-live="polite">{state.conn.label}</span>
           <div className="mh-actions">
-            <span id="conn" className="conn" data-state={state.conn.state} role="status" aria-live="polite">{state.conn.label}</span>
             <button
               id="push-btn" className="btn btn-ghost btn-sm" type="button" aria-pressed={push.on}
               hidden={push.hidden} disabled={push.disabled} onClick={() => void push.toggle()}
             >
               {push.on ? 'Wicket alerts on' : 'Wicket alerts'}
             </button>
+            <ThemeToggle />
             <ProfileMenu
               auth={auth} getAuth={getAuth} api={api} authButton={authButton} openAuth={openAuth}
               signedOut={() => { setAuth(null); showConfirmation('You’re signed out.'); }}

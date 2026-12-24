@@ -6,6 +6,8 @@ The fixture header shows Wankhede Stadium, Mumbai, and the demo round’s start 
 
 Open **Team squads** for both playing XIs, with captains and wicketkeepers marked. Bench and support staff are only listed when the fixture includes them. In the **Full scorecard**, partnership ribbons compare stands on the same scale within each innings. Each ribbon separates the two batters’ runs and extras, with exact runs and balls listed below. At the result, the demo awards Player of the Match using 1 point per run off the bat and 20 per bowler-credited wicket. Ties favour more wickets, then name and team code. No award is given if nobody scored off the bat or took a wicket.
 
+Tap the sun or moon in the header to switch between light and dark. The app follows your device until you switch, then remembers your choice in this browser without signing in. Changing the visible palette plays an ink-blot reveal in supported browsers; with reduced motion it switches instantly. Older browsers without CSS `light-dark()` support keep the light appearance.
+
 ## Run locally
 
 Use Node.js 24 and PostgreSQL 18 (or the included Docker Compose database). From the repository root:

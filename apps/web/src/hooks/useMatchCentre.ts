@@ -3,7 +3,7 @@ import { ApiError, ROUTES, liveSocketUrl, type Api } from '../lib/api';
 import { BUCKETS, resolveTeam, timeLabel } from '../lib/format';
 import {
   CATCHUP_LIMIT, CHAT_LIMIT, SNAPSHOT_SIZE, announcement, applyLatestBall, endsOver, liveMatch,
-  mergeBalls, mergeChat, mergeSummaries, openingInningsFor, pickKey,
+  mergeBalls, mergeChat, mergeSummaries, openingInningsFor, pickKey, scoreMoment, type ScoreMoment,
 } from '../lib/live';
 import { KEYS, read, write } from '../lib/storage';
 import type { Auth, Ball, ChatMessage, LeaderRow, LiveMessage, Match, Summary } from '../lib/types';
@@ -39,7 +39,7 @@ export type MatchState = {
   conn: { state: ConnState; label: string };
   banner: Banner | null;
   announce: string;
-  flash: 'wicket' | 'boundary' | null;
+  moment: ScoreMoment | null;
 };
 
 type Snapshot = { match: Match; balls?: Ball[]; lastSeq?: number; summaries?: Summary[]; savedAt?: string };
@@ -53,7 +53,7 @@ function initialState(): MatchState {
     balls: [], lastSeq: 0, summaries: [], chat: [], leaderboard: [], panelsLoading: true,
     picks: read<Record<string, string>>(KEYS.picks, {}), draft: null, pendingPick: false, pickNote: null,
     offline: false, activeTab: 'feed', unread: false,
-    conn: { state: 'connecting', label: 'Connecting' }, banner: null, announce: '', flash: null,
+    conn: { state: 'connecting', label: 'Connecting' }, banner: null, announce: '', moment: null,
   };
 }
 
@@ -80,14 +80,17 @@ export function useMatchCentre(options: Options) {
     const api: Api = (path, init) => optionsRef.current.api(path, init);
     const userId = () => optionsRef.current.getAuth()?.user.id;
 
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
     let alive = false;
     let ws: WebSocket | null = null;
     let retry = 0;
     let selectionVersion = 0;
-    const timers = { retry: 0, refresh: 0, board: 0, snapshot: 0, flash: 0 };
+    const timers = { retry: 0, refresh: 0, board: 0, snapshot: 0, moment: 0 };
     const clear = (name: keyof typeof timers) => window.clearTimeout(timers[name]);
 
-    const setConn = (conn: ConnState, label: string) => update((s) => ({ ...s, conn: { state: conn, label } }));
+    const setConn = (conn: ConnState, label: string) => update((s) => ({
+      ...s, conn: { state: conn, label }, moment: conn === 'live' ? s.moment : null,
+    }));
     const setBanner = (banner: Banner | null) => update((s) => ({ ...s, banner }));
 
     function saveSnapshot() {
@@ -121,7 +124,7 @@ export function useMatchCentre(options: Options) {
       // snapshot may simply have been overtaken by the WebSocket.
       const reset = allowReset && current === requestedAt && latest < current;
       if (!reset && latest < current) return false;
-      update((s) => ({ ...s, matches, ...(reset ? { balls: [], lastSeq: 0, summaries: [] } : {}) }));
+      update((s) => ({ ...s, matches, ...(reset ? { balls: [], lastSeq: 0, summaries: [], moment: null } : {}) }));
       return true;
     }
 
@@ -136,7 +139,7 @@ export function useMatchCentre(options: Options) {
       const changed = !sameId(current.match?.id, match.id);
       if (changed) optionsRef.current.cancelVoice();
       update((s) => ({
-        ...s, status: 'ready', match: { ...match },
+        ...s, status: 'ready', match: { ...match }, moment: null,
         summaries: Array.isArray(match.highlights) ? match.highlights : [],
         ...(changed ? { balls: [], lastSeq: 0, draft: null, pickNote: null, chat: [], leaderboard: [], unread: false, panelsLoading: true } : {}),
       }));
@@ -214,7 +217,7 @@ export function useMatchCentre(options: Options) {
       saveSnapshot();
     }
 
-    function onBall(ball: Ball) {
+    function onBall(ball: Ball, live: boolean) {
       const s = get();
       if (!s.match || ball.matchId !== s.match.id || ball.seq <= s.lastSeq) return;
       // A gap means this socket missed a delivery; reconnecting replays from the cursor.
@@ -225,16 +228,17 @@ export function useMatchCentre(options: Options) {
       const match = applyLatestBall(s.match, merged.balls)!;
       const windowMoved = !!match.prediction && pickKey(uid, match.prediction) !== before;
       const spoken = announcement(ball, resolveTeam(match.teams, ball.score?.team).code);
-      const flash = ball.kind === 'wicket' ? 'wicket' : ball.batRuns >= 4 ? 'boundary' : null;
-      if (flash) {
-        clear('flash');
-        timers.flash = window.setTimeout(() => update((x) => ({ ...x, flash: null })), 1200);
-      }
+      // The socket sends its replay before ready. Commit every score immediately; only
+      // new live deliveries in a visible tab can add a transient presentation cue.
+      const moment = live && s.conn.state === 'live' && !document.hidden && !reducedMotion.matches
+        ? scoreMoment(s.match, ball) : null;
+      clear('moment');
+      if (moment) timers.moment = window.setTimeout(() => update((x) => ({ ...x, moment: null })), 1100);
       update((x) => ({
         ...x, ...merged, match,
         ...(windowMoved ? { draft: null, pickNote: null } : {}),
         ...(spoken ? { announce: spoken } : {}),
-        ...(flash ? { flash } : {}),
+        moment,
       }));
       if (endsOver(ball) || ball.result || ball.score?.ended || (ball.score?.legal ?? Infinity) <= 1) refreshMatchesSoon();
       saveSnapshot();
@@ -291,12 +295,13 @@ export function useMatchCentre(options: Options) {
       }
       const socket = new WebSocket(liveSocketUrl(get().lastSeq));
       ws = socket;
+      let ready = false;
       socket.addEventListener('message', (event) => {
         if (ws !== socket) return;
         let msg: LiveMessage;
         try { msg = JSON.parse(String(event.data)); } catch { return; }
         switch (msg.type) {
-          case 'ball': onBall(msg); break;
+          case 'ball': onBall(msg, ready); break;
           case 'commentary': onCommentary(msg); break;
           case 'chat': addChat(msg.message); break;
           case 'leaderboard': refreshLeaderboard(); break;
@@ -306,7 +311,7 @@ export function useMatchCentre(options: Options) {
               saveSnapshot();
             } else refreshMatchesSoon();
             break;
-          case 'ready': onReady(); break;
+          case 'ready': ready = true; onReady(); break;
         }
       });
       socket.addEventListener('close', () => {
@@ -366,13 +371,23 @@ export function useMatchCentre(options: Options) {
         update((s) => ({ ...s, offline: true, banner: { kind: 'offline', tone: 'offline', text: offlineText() } }));
         ws?.close();
       };
-      const visible = () => { if (document.visibilityState === 'visible' && !ws) { retry = 0; connect(); } };
+      const stopMoment = () => {
+        clear('moment');
+        if (get().moment) update((s) => ({ ...s, moment: null }));
+      };
+      const motion = () => { if (reducedMotion.matches) stopMoment(); };
+      const visible = () => {
+        if (document.hidden) stopMoment();
+        else if (!ws) { retry = 0; connect(); }
+      };
+      reducedMotion.addEventListener('change', motion);
       window.addEventListener('online', online);
       window.addEventListener('offline', offline);
       document.addEventListener('visibilitychange', visible);
       void boot();
       return () => {
         alive = false;
+        reducedMotion.removeEventListener('change', motion);
         window.removeEventListener('online', online);
         window.removeEventListener('offline', offline);
         document.removeEventListener('visibilitychange', visible);

@@ -62,6 +62,21 @@ export function previousOver(balls: Ball[], innings: number | undefined) {
   return previous ? { over: previous.over, runs: previous.overRuns as number } : null;
 }
 
+export type ScoreMoment = { kind: 'four' | 'six' | 'wicket'; seq: number; innings: number; from: number; to: number };
+
+export function scoreMoment(match: Match, ball: Ball): ScoreMoment | null {
+  const score = ball.score;
+  if (!score || ball.seq <= (match.seq ?? 0) || score.innings !== ball.innings) return null;
+  if (ball.kind === 'wicket') {
+    return score.wickets > 0 ? { kind: 'wicket', seq: ball.seq, innings: ball.innings, from: score.wickets - 1, to: score.wickets } : null;
+  }
+  if (ball.batRuns !== 4 && ball.batRuns !== 6) return null;
+  // The existing delivery contains total runs, including extras. Animate only the
+  // runs off the bat; any extras arrive with the final committed total.
+  if (!Number.isInteger(ball.runs) || ball.runs < ball.batRuns || ball.runs > score.runs) return null;
+  return { kind: ball.batRuns === 4 ? 'four' : 'six', seq: ball.seq, innings: ball.innings, from: score.runs - ball.runs, to: score.runs };
+}
+
 export function announcement(ball: Ball, teamCode: string) {
   const s = ball.score;
   if (!s) return '';

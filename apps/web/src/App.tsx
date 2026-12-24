@@ -70,7 +70,7 @@ export function App() {
       <main id="main" className="wrap layout">
         <div className="col-main">
           <Fixture match={match} matches={state.matches} connection={state.conn.state} placeholder={state.placeholder} onChoose={actions.chooseMatch} />
-          <Scoreboard match={match} balls={balls} status={state.status} announce={state.announce} flash={state.flash} connection={state.conn.state} api={api} />
+          <Scoreboard match={match} balls={balls} status={state.status} announce={state.announce} moment={state.moment} connection={state.conn.state} api={api} />
           <AdminBar visible={user?.role === 'admin'} onSimulate={actions.simulate} />
           <PredictionCard
             prediction={match?.prediction}

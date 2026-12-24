@@ -333,9 +333,8 @@ html.vt-ink::view-transition-new(root) { animation: none; mix-blend-mode: normal
     linear-gradient(180deg, var(--night-2), var(--night));
 }
 .scoreboard::before { content: ""; position: absolute; inset: 0 0 auto; height: 4px; background: var(--green); }
-.scoreboard[data-flash="boundary"]::before { animation: flash 1.2s; }
-.scoreboard[data-flash="wicket"]::before { background: var(--red-fill); animation: flash 1.2s; }
-@keyframes flash { 0%, 100% { height: 4px; } 20% { height: 10px; } }
+.scoreboard[data-moment="six"]::before { background: #f2c14e; }
+.scoreboard[data-moment="wicket"]::before { background: var(--red-fill); }
 .sb-body { padding: 18px 18px 14px; display: grid; gap: 12px; }
 .sb-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
 .sb-kicker { font-size: 0.74rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.12em; color: rgba(247, 243, 236, 0.66); }
@@ -345,14 +344,70 @@ html.vt-ink::view-transition-new(root) { animation: none; mix-blend-mode: normal
 }
 .sb-status[data-status="result"] { background: var(--chalk); }
 .sb-status[data-status="innings-break"] { background: #f2c14e; }
-.sb-main { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; }
-.sb-team { display: grid; gap: 2px; }
+.sb-main { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; position: relative; padding-bottom: 14px; }
+.sb-team { display: grid; gap: 2px; position: relative; z-index: 1; }
 .sb-code { font: 800 2.1rem/1 var(--font-num); font-stretch: condensed; letter-spacing: 0.02em; }
 .sb-full { font-family: var(--font-display); font-size: 0.98rem; font-weight: 500; color: rgba(247, 243, 236, 0.75); }
-.sb-score { font-family: var(--font-num); font-stretch: condensed; font-variant-numeric: tabular-nums; line-height: 0.9; white-space: nowrap; }
-.sb-runs { font-size: clamp(3.6rem, 18vw, 5.4rem); font-weight: 800; letter-spacing: -0.02em; }
+.sb-score { position: relative; z-index: 1; font-family: var(--font-num); font-stretch: condensed; font-variant-numeric: tabular-nums; line-height: 0.9; white-space: nowrap; }
+.sb-runs { display: inline-grid; position: relative; vertical-align: baseline; text-align: end; font-size: clamp(3.6rem, 18vw, 5.4rem); font-weight: 800; letter-spacing: -0.02em; }
 .sb-slash { font-size: 2.4rem; color: var(--green); margin: 0 2px; font-weight: 700; }
-.sb-wkts { font-size: 2.6rem; font-weight: 700; }
+.sb-wkts { display: inline-grid; text-align: end; font-size: 2.6rem; font-weight: 700; }
+.sb-measure { visibility: hidden; }
+.sb-measure, .sb-value { grid-area: 1 / 1; }
+/* A zero-height scene keeps the chase between team and total without resizing the score row. */
+.sb-fielder-chase {
+  position: relative; flex: 1 1 0; min-width: 0; height: 0; margin-inline: -6px;
+  align-self: center; pointer-events: none; color: #a3dfb7;
+}
+.sb-fielder-chase svg {
+  position: absolute; inset-inline: 0; top: 0; margin-inline: auto; width: 100%; max-width: 166px;
+  height: auto; transform: translateY(-50%); opacity: 0; animation: sb-fielder-in 780ms ease-out both;
+}
+.sb-chase-ball { animation: sb-chase-roll 360ms 30ms cubic-bezier(.25, .8, .55, 1) both; }
+.sb-chase-runner { animation: sb-chase-run 440ms 65ms ease-out both; }
+.sb-chase-rope { opacity: .4; animation: sb-chase-touch 380ms 347ms ease-out both; }
+@keyframes sb-fielder-in { 0%, 100% { opacity: 0; } 15%, 75% { opacity: 1; } }
+@keyframes sb-chase-roll { from { transform: translateX(-73px); } to { transform: translateX(0); } }
+@keyframes sb-chase-run { 0% { transform: translateX(0); } 32% { transform: translate(23px, -3px); } 48% { transform: translateX(30px); } 73% { transform: translate(44px, -2px); } 100% { transform: translate(49px, 1px); } }
+@keyframes sb-chase-touch { 0%, 100% { opacity: .4; } 28% { opacity: 1; } }
+/* Use the space between the team and score so the reveal never moves the rest of the scoreboard. */
+.sb-big-six {
+  --six-gold: #f6d694;
+  flex: 1 1 0; min-width: 0; margin-inline: -6px; align-self: center;
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, clamp(38px, 24%, 86px)) minmax(0, 1fr); align-items: center;
+  overflow: hidden; pointer-events: none; color: var(--six-gold);
+  height: clamp(44px, 10vw, 76px);
+}
+.sb-big-six svg { display: block; width: 100%; height: 100%; }
+.sb-big-six .sb-six-center { overflow: visible; }
+.sb-six-badge, .sb-six-left, .sb-six-right { opacity: 0; }
+.sb-six-badge { transform-box: fill-box; transform-origin: center; animation: sb-big-six 860ms cubic-bezier(.16, 1, .3, 1) both; }
+.sb-six-badge text { font: italic 900 65px system-ui, sans-serif; }
+.sb-six-left { animation: sb-six-panel-left 630ms cubic-bezier(.16, 1, .3, 1) both; }
+.sb-six-right { animation: sb-six-panel-right 630ms cubic-bezier(.16, 1, .3, 1) both; }
+.sb-stumps { position: absolute; pointer-events: none; }
+.sb-stumps { left: 33%; bottom: 0; width: 42px; height: 48px; fill: none; stroke: #ffad9f; stroke-width: 2.5; stroke-linecap: round; animation: sb-stage-out 1080ms linear both; }
+.sb-bail { transform-box: fill-box; transform-origin: center; }
+.sb-bail-left { animation: sb-bail-left 650ms 70ms ease-out both; }
+.sb-bail-right { animation: sb-bail-right 650ms 70ms ease-out both; }
+.sb-six-label, .sb-wicket-label { position: absolute; white-space: nowrap; pointer-events: none; }
+.sb-six-label { left: 0; bottom: -5px; color: #f6d694; font: italic 900 0.88rem/1.1 var(--font-num); letter-spacing: .12em; text-transform: uppercase; animation: sb-six-caption-in 210ms cubic-bezier(.16, 1, .3, 1) both, sb-six-caption-out 150ms 540ms ease-in forwards; }
+.sb-wicket-label { right: 0; bottom: -13px; color: #ffad9f; font: 800 0.61rem/1 var(--font-body); letter-spacing: .1em; text-transform: uppercase; }
+.scoreboard[data-moment="six"] .sb-score[data-landed] .sb-runs { color: #f6d694; }
+.scoreboard[data-moment="wicket"] .sb-wkts { color: #ffad9f; }
+.sb-impact { animation: sb-impact 155ms cubic-bezier(.16, 1, .3, 1) both; }
+.sb-six-impact { animation: sb-six-receive 160ms cubic-bezier(.16, 1, .3, 1) both; }
+@keyframes sb-big-six { 0% { opacity: 0; transform: scale(.7); } 35%, 66% { opacity: 1; transform: scale(1); } 100% { opacity: 0; transform: translate(20px, -12px) scale(.75); } }
+@keyframes sb-six-panel-left { 0% { opacity: 0; transform: translateX(-32px); } 40%, 65% { opacity: .7; transform: translateX(0); } 100% { opacity: 0; transform: translateX(3px); } }
+@keyframes sb-six-panel-right { 0% { opacity: 0; transform: translateX(32px); } 40%, 65% { opacity: .7; transform: translateX(0); } 100% { opacity: 0; transform: translateX(-3px); } }
+@keyframes sb-stage-out { 0% { opacity: 0; } 16%, 76% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes sb-bail-left { 0% { transform: none; } 65% { opacity: 1; } 100% { transform: translate(-9px, -16px) rotate(-105deg); opacity: 0; } }
+@keyframes sb-bail-right { 0% { transform: none; } 65% { opacity: 1; } 100% { transform: translate(12px, -19px) rotate(120deg); opacity: 0; } }
+@keyframes sb-six-caption-in { from { opacity: 0; transform: translateY(4px); } }
+@keyframes sb-six-caption-out { to { opacity: 0; } }
+@keyframes sb-six-receive { from { opacity: .78; transform: translateY(4px); } }
+@keyframes sb-impact { from { opacity: .82; transform: translateY(3px); } }
+
 .sb-stats { display: flex; gap: 0; border-top: 1px solid rgba(247, 243, 236, 0.12); padding-top: 10px; }
 .sb-stats > div { flex: 1; padding-right: 10px; }
 .sb-stats > div + div { padding-left: 12px; border-left: 1px solid rgba(247, 243, 236, 0.12); }

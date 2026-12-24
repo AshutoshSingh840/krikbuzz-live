@@ -1,6 +1,8 @@
 import type { Api } from '../lib/api';
 import { ballToken, chaseLine, currentOver, overLabel, resolveTeam, resultText } from '../lib/format';
+import type { ScoreMoment } from '../lib/live';
 import type { Ball, Match, Score } from '../lib/types';
+import { ScoreReadout } from './ScoreReadout';
 import { Scorecard } from './Scorecard';
 import { Squads } from './Squads';
 
@@ -9,7 +11,7 @@ type Props = {
   balls: Ball[];
   status: 'loading' | 'ready' | 'error';
   announce: string;
-  flash: 'wicket' | 'boundary' | null;
+  moment: ScoreMoment | null;
   connection: 'connecting' | 'live' | 'offline';
   api: Api;
 };
@@ -28,7 +30,7 @@ function otherSide(match: Match, score: Score, allBalls: Ball[]): OtherSide | nu
   return score.target != null ? { ...other, figure: String(score.target - 1), overs: null } : null;
 }
 
-function ScoreBody({ match, status, balls, allBalls, connection }: Pick<Props, 'match' | 'status' | 'balls' | 'connection'> & { allBalls: Ball[] }) {
+function ScoreBody({ match, status, balls, allBalls, connection, moment }: Pick<Props, 'match' | 'status' | 'balls' | 'connection' | 'moment'> & { allBalls: Ball[] }) {
   if (status === 'loading') return <><div className="skeleton" aria-hidden="true"></div><p className="sr-only">Loading scoreboard</p></>;
   if (status === 'error' && !match) return <p className="empty">Scores are unavailable right now.</p>;
   if (!match) return <p className="empty">No match is on right now. The next one starts shortly.</p>;
@@ -62,7 +64,7 @@ function ScoreBody({ match, status, balls, allBalls, connection }: Pick<Props, '
       </div>
       <div className="sb-main">
         <h2 className="sb-team"><span className="sb-code">{batting.code}</span><span className="sb-full">{batting.name}</span></h2>
-        <p className="sb-score"><span className="sb-runs">{score.runs}</span><span className="sb-slash">/</span><span className="sb-wkts">{score.wickets}</span></p>
+        <ScoreReadout runs={score.runs} wickets={score.wickets} moment={moment} />
       </div>
       {side && (
         <p className="sb-other">
@@ -127,14 +129,15 @@ function OverStrip({ balls }: { balls: Ball[] }) {
   );
 }
 
-export function Scoreboard({ match, balls, status, announce, flash, connection, api }: Props) {
+export function Scoreboard({ match, balls, status, announce, moment, connection, api }: Props) {
   const innings = match?.score?.innings;
   const shown = innings == null ? [] : balls.filter((b) => b.innings === innings);
   const latestSeq = Math.max(match?.seq ?? 0, balls.at(-1)?.seq ?? 0);
+  const active = moment && moment.seq === latestSeq && moment.innings === innings ? moment : null;
   return (
-    <section id="scoreboard" className="scoreboard" aria-labelledby="sb-title" data-flash={flash ?? undefined}>
+    <section id="scoreboard" className="scoreboard" aria-labelledby="sb-title" data-moment={active?.kind}>
       <h1 id="sb-title" className="sr-only">Scoreboard</h1>
-      <div id="sb-body" className="sb-body"><ScoreBody match={match} status={status} balls={shown} allBalls={balls} connection={connection} /></div>
+      <div id="sb-body" className="sb-body"><ScoreBody match={match} status={status} balls={shown} allBalls={balls} connection={connection} moment={active} /></div>
       <div id="over-strip" className="over-strip" hidden={!shown.length}><OverStrip balls={shown} /></div>
       {match && status !== 'loading' && (
         <>

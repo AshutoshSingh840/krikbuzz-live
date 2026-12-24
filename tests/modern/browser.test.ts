@@ -523,6 +523,118 @@ describe('React browser flows', { skip }, () => {
     await noOverflow(p);
   }));
 
+  test('live scoreboard celebrates fours, sixes and wickets without delaying official scores', { timeout: 30_000 }, () => scenario(async (p, _ctx, { app, base }) => {
+    await steps(app, [O.six, O.two]);
+    await p.emulateMedia({ reducedMotion: 'no-preference' });
+    await p.goto(base); await live(p);
+    const board = p.locator('#scoreboard');
+    assert.equal(await board.getAttribute('data-moment'), null, 'existing six does not animate at boot');
+    await p.evaluate(() => {
+      const board = document.querySelector('#scoreboard')!;
+      const observer = new MutationObserver(() => {
+        const value = board.querySelector('.sb-runs .sb-value')?.textContent;
+        if (!board.querySelector('.sb-fielder-chase') || !value) return;
+        const official = board.querySelector('.sb-main > .sr-only')?.textContent;
+        document.documentElement.setAttribute(`data-four-${value}`, official ?? '');
+        if (value === '12') observer.disconnect();
+      });
+      observer.observe(board, { subtree: true, childList: true, characterData: true });
+    });
+    const originalRow = await board.locator('.sb-main').boundingBox();
+    const originalScore = await board.locator('.sb-score').boundingBox();
+    await app.step(O.four);
+    const chase = board.locator('.sb-fielder-chase svg');
+    await chase.waitFor({ state: 'attached' });
+    assert.equal(await chase.evaluate(el => getComputedStyle(el).animationName), 'sb-fielder-in');
+    for (const [selector, animation] of [
+      ['.sb-chase-ball', 'sb-chase-roll'], ['.sb-chase-runner', 'sb-chase-run'], ['.sb-chase-rope', 'sb-chase-touch'],
+    ]) {
+      assert.equal(await chase.locator(selector).evaluate(el => getComputedStyle(el).animationName), animation);
+    }
+    await text(p, '#sb-announce', 'IND 12/0');
+    await p.locator('html[data-four-12="12 for 0"]').waitFor();
+    assert.equal(await p.locator('html').getAttribute('data-four-8'), '12 for 0');
+    assert.ok(await p.locator('html[data-four-9],[data-four-10],[data-four-11]').count(), 'the visual score counts up');
+    assert.equal((await board.locator('.sb-main').boundingBox())!.height, originalRow!.height);
+    const score = (await board.locator('.sb-score').boundingBox())!;
+    assert.equal(score.x + score.width, originalScore!.x + originalScore!.width);
+    assert.ok((await chase.boundingBox())!.width >= 40, 'there is room for the chase at 320px');
+    await noOverflow(p);
+
+    await p.setViewportSize({ width: 1440, height: 850 });
+    await p.evaluate(() => {
+      const board = document.querySelector('#scoreboard')!;
+      new MutationObserver(() => {
+        if (!board.querySelector('.sb-big-six') || document.documentElement.hasAttribute('data-six-initial')) return;
+        const count = board.querySelector('.sb-runs .sb-value')?.textContent;
+        const official = board.querySelector('.sb-main > .sr-only')?.textContent;
+        document.documentElement.setAttribute('data-six-initial', `${count}|${official}`);
+      }).observe(board, { subtree: true, childList: true, attributes: true });
+    });
+    await app.step(O.six);
+    const badge = board.locator('.sb-six-badge');
+    await badge.waitFor({ state: 'attached' });
+    assert.equal(await p.locator('html').getAttribute('data-six-initial'), '12|18 for 0');
+    assert.equal(await badge.locator('text').textContent(), '6');
+    for (const [selector, animation] of [
+      ['.sb-six-badge', 'sb-big-six'], ['.sb-six-left', 'sb-six-panel-left'], ['.sb-six-right', 'sb-six-panel-right'],
+    ]) {
+      assert.equal(await board.locator(selector).evaluate(el => getComputedStyle(el).animationName), animation);
+    }
+    await text(p, '#sb-announce', 'IND 18/0');
+    await p.locator('.sb-six-label').waitFor();
+    await text(p, '.sb-runs .sb-six-impact', '18');
+    assert.equal(await board.locator('.sb-six-impact').evaluate(el => getComputedStyle(el).animationName), 'sb-six-receive');
+    await noOverflow(p);
+
+    await app.step({ kind: 'wicket', bat: 0, extra: 0, dismissal: 'bowled' });
+    const bail = board.locator('.sb-bail-left');
+    await bail.waitFor({ state: 'attached' });
+    assert.equal(await bail.evaluate(el => getComputedStyle(el).animationName), 'sb-bail-left');
+    await text(p, '#sb-announce', 'IND 18/1');
+    await text(p, '.sb-wkts .sb-value', '1');
+    assert.equal(await p.locator('.sb-runs').innerText(), '18');
+
+    await app.step(O.six);
+    await badge.waitFor({ state: 'attached' });
+    await p.emulateMedia({ reducedMotion: 'reduce' });
+    await badge.waitFor({ state: 'detached' });
+    assert.equal(await p.locator('.sb-runs').innerText(), '24');
+    await p.emulateMedia({ reducedMotion: 'no-preference' });
+    assert.equal(await board.getAttribute('data-moment'), null, 'old celebration cannot restart');
+  }, 'block', 5));
+
+  test('replay and reduced motion apply scores without celebration; an ordinary live ball ends motion', { timeout: 30_000 }, () => scenario(async (p, ctx, { app, base }) => {
+    await p.goto(base); await live(p);
+    await app.step(O.four);
+    await text(p, '#sb-announce', 'IND 4/0');
+    const board = p.locator('#scoreboard');
+    assert.equal(await board.getAttribute('data-moment'), null);
+    assert.equal(await p.locator('.sb-runs').innerText(), '4');
+    assert.equal(await board.locator('.sb-fielder-chase').count(), 0);
+    await p.emulateMedia({ reducedMotion: 'no-preference' });
+    await p.evaluate(() => {
+      const board = document.querySelector('#scoreboard')!;
+      new MutationObserver(() => document.documentElement.setAttribute('data-celebrated', '')).observe(board, {
+        attributes: true, attributeFilter: ['data-moment'],
+      });
+    });
+    await ctx.setOffline(true);
+    await p.locator('#conn[data-state="offline"]').waitFor();
+    await steps(app, [O.six, O.wicket, O.four]);
+    await ctx.setOffline(false); await live(p);
+    await p.locator('.feed-item[data-seq="4"]').waitFor();
+    assert.equal(await p.locator('html').getAttribute('data-celebrated'), null, 'replayed four, six and wicket never animate');
+    assert.equal(await p.locator('.sb-score').innerText(), '14/1');
+
+    await app.step(O.four);
+    await board.locator('.sb-fielder-chase').waitFor({ state: 'attached' });
+    await app.step(O.one);
+    await p.locator('.feed-item[data-seq="6"]').waitFor();
+    assert.equal(await board.getAttribute('data-moment'), null);
+    assert.equal(await p.locator('.sb-score').innerText(), '19/1');
+  }, 'block', 5));
+
   test('full scorecard recovers on reconnect without waiting for a new delivery', { timeout: 30_000 }, () => scenario(async (p, ctx, { app, base }) => {
     await app.step(O.four);
     await p.goto(base); await live(p);

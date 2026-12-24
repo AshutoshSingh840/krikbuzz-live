@@ -81,7 +81,7 @@ export function App() {
         <div className="col-side">
           <Tabs active={state.activeTab} unread={state.unread} onSelect={actions.selectTab} />
           <FeedPanel
-            active={state.activeTab === 'feed'} balls={balls} summaries={state.summaries}
+            active={state.activeTab === 'feed'} match={match} balls={balls} summaries={state.summaries}
             loading={state.panelsLoading} unavailable={state.status === 'error'}
           />
           <ChatPanel

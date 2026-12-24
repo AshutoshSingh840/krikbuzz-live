@@ -197,6 +197,16 @@ describe('predictions and leaderboard', () => {
     assert.equal(rows[0].n, 0);
     assert.equal((await api('/api/matches')).json.matches[0].result, 'Australia won by 10 wickets.');
   });
+
+  test('a successful chase with nine wickets down reports a one-wicket win', async () => {
+    const { app, api } = await startApp({ maxOvers: 2 });
+    await steps(app, Array(12).fill(O.dot));
+    await steps(app, Array(9).fill(O.wicket));
+    await app.step(O.one);
+    const match = (await api('/api/matches')).json.matches[0];
+    assert.equal(match.score.wickets, 9);
+    assert.equal(match.result, 'Australia won by 1 wicket.');
+  });
 });
 
 describe('chat moderation', () => {

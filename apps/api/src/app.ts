@@ -5,7 +5,7 @@ import { openStore } from './db/store.js';
 import { clientKeys, CLIENT_IP_HEADER } from './auth-limits.js';
 import { createAuth } from './auth.js';
 import { ApiError, clean, fail, integer, limiter, text } from './http.js';
-import { buckets, type Outcome } from './cricket.js';
+import { buckets, DEFAULT_MAX_OVERS, type Outcome } from './cricket.js';
 import { chooseHighlights, commentary, intentFor, moderate, type Model } from './ai.js';
 import { createWicketPush, type SendPush } from './push.js';
 import { realtime } from './realtime.js';
@@ -29,7 +29,7 @@ function body(req: Request): Record<string, unknown> {
 }
 
 export async function createApp(opts: AppOptions) {
-  const maxOvers = opts.maxOvers ?? 5;
+  const maxOvers = opts.maxOvers ?? DEFAULT_MAX_OVERS;
   if (!Number.isInteger(maxOvers) || maxOvers < 1 || maxOvers > 50) throw new Error('MAX_OVERS must be 1–50');
   const key = clientKeys(opts.trustedProxies);
   const store = await openStore(opts.databaseUrl, maxOvers);
@@ -62,8 +62,8 @@ export async function createApp(opts: AppOptions) {
       push?.notify(ball);
       if (ball.overRuns !== null || (ball.innings !== inningsBefore && ball.innings % 2 === 1)) live.publish({ type: 'leaderboard' });
       if (summary) live.publish({ type: 'summary', innings: summary.innings, highlights: summary.candidates.slice(0, 3), source: 'rules' });
-      const { batter, bowler, kind, batRuns, extraRuns } = ball;
-      void commentary(model, { batter, bowler, kind, batRuns, extraRuns }).then(async line => {
+      const { batter, bowler, kind, batRuns, extraRuns, dismissal } = ball;
+      void commentary(model, { batter, bowler, kind, batRuns, extraRuns, dismissal }).then(async line => {
         if (!line || stopped) return;
         await enrich("UPDATE deliveries SET commentary=$1,source='ai' WHERE seq=$2", line, ball.seq);
         live.publish({ type: 'commentary', seq: ball.seq, commentary: line, commentarySource: 'ai' });

@@ -12,19 +12,39 @@ Local rewrite
 Local scoreboard update
 [x] SCORECARD-01: Live scoreboard plus an expandable scorecard for both innings.
 [x] SCORECARD-02: Production build and 92/92 local tests, including Chromium at
-    320px and desktop widths. The scoreboard has not been published.
+    320px and desktop widths. The scoreboard was published in c71ecc0.
+
+Local match details update
+[x] MATCH-01: Team squads, batting partnerships for both innings and Player of the Match.
+[x] MATCH-02: Production build and 106/106 local tests, including desktop and
+    320px browser checks. Not published or deployed.
+[x] MATCH-03: Not-out batting names end in an asterisk; verified in Chrome.
+[x] MATCH-04: Venue guide, demo start in IST, toss in Match details and pinned
+    Commentary, plus partnership run ribbons. Production build and 110/110
+    guarded local tests passed. Not published or deployed.
+[x] MATCH-05: Separate the live over from the upcoming prediction target.
+    Production build and 111/111 guarded local tests passed.
+[x] MATCH-06: Default to 20 overs per side. Production build and 117/117 guarded
+    local tests passed, including a full match through both 120-ball limits.
 
 Launch and submission
 [ ] RELEASE-02: Verify commentary, Ask, moderation and highlights with a real
-    AI provider. Local tests use rules and mocks only.
+    AI provider. The synthetic adapter probe and staging checklist are ready;
+    real provider authorization, private configuration and staging are pending.
 [ ] RELEASE-03: Real screen-reader walkthrough. Deferred by request.
-[ ] RELEASE-04: Review the final files and history for credentials before publishing.
-[ ] RELEASE-05: Publish the migration and verify signed-out access, GitHub Actions,
-    and Docker build. The migration is local; the previous CI result was for Bun.
+[x] RELEASE-04: Reviewed the initial public files and history for credential
+    disclosure before publishing; pattern checks were not an exhaustive audit.
+[ ] RELEASE-05: Initial migration 77fa713 is public and signed-out access was
+    verified. GitHub Actions failed the PostgreSQL guard because the service
+    reported a Docker bridge address. CI now uses the loopback test runner
+    locally and includes a Docker startup smoke. A green hosted run, including
+    the image build and startup smoke, is still open.
 [ ] RELEASE-06: Deploy one Express instance and PostgreSQL with HTTPS/WSS.
-    Verify production readiness, account flows, score cadence, and reconnect.
+    The deployment and smoke checklist is ready; select and approve a host with
+    a durable database. Verify account flows, score cadence, and reconnect there.
 [ ] RELEASE-07: Test 50 clients on the public deployment, including end-to-end
     latency under one second and ordered, gap-free, duplicate-free replay.
+    The probe is ready for an authorized HTTPS target and a measured clock bound.
 [ ] RELEASE-08: Submit the verified GitHub link. Deferred by request.
     Deadline: 27 December 2026, 11:59 PM IST. The submitted link locks.
 

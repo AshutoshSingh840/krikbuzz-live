@@ -3,7 +3,7 @@ import { ApiError, ROUTES, liveSocketUrl, type Api } from '../lib/api';
 import { BUCKETS, resolveTeam, timeLabel } from '../lib/format';
 import {
   CATCHUP_LIMIT, CHAT_LIMIT, SNAPSHOT_SIZE, announcement, applyLatestBall, endsOver, liveMatch,
-  mergeBalls, mergeChat, mergeSummaries, pickKey,
+  mergeBalls, mergeChat, mergeSummaries, openingInningsFor, pickKey,
 } from '../lib/live';
 import { KEYS, read, write } from '../lib/storage';
 import type { Auth, Ball, ChatMessage, LeaderRow, LiveMessage, Match, Summary } from '../lib/types';
@@ -112,11 +112,17 @@ export function useMatchCentre(options: Options) {
       return snap;
     }
 
-    async function loadMatches() {
+    async function loadMatches(allowReset = false) {
+      const requestedAt = get().lastSeq;
       const { matches = [] } = await api<{ matches?: Match[] }>(ROUTES.matches);
       const latest = matches.find((m) => m.id === 'demo')?.seq ?? 0;
-      // A lower server sequence means the match data was reset; drop the local cursor.
-      update((s) => ({ ...s, matches, ...(s.lastSeq > latest ? { balls: [], lastSeq: 0, summaries: [] } : {}) }));
+      const current = get().lastSeq;
+      // Only check for a reset at startup or reconnect. While live, an older
+      // snapshot may simply have been overtaken by the WebSocket.
+      const reset = allowReset && current === requestedAt && latest < current;
+      if (!reset && latest < current) return false;
+      update((s) => ({ ...s, matches, ...(reset ? { balls: [], lastSeq: 0, summaries: [] } : {}) }));
+      return true;
     }
 
     async function selectMatch(id: string | undefined, fresh = true) {
@@ -166,7 +172,13 @@ export function useMatchCentre(options: Options) {
         ...s,
         match: {
           ...s.match, previous: target.previous, highlights: target.highlights, name: target.name, teams: target.teams,
+          venue: target.venue,
+          // The HTTP snapshot may be ahead of the feed. Only use metadata for the round on screen.
+          roundInfo: (target.seq ?? 0) >= s.lastSeq && target.roundInfo && s.match.score &&
+            target.roundInfo.openingInnings === openingInningsFor(s.match.score.innings)
+            ? target.roundInfo : s.match.roundInfo,
           result: (target.seq ?? 0) >= s.lastSeq ? target.result : s.match.result,
+          playerOfMatch: (target.seq ?? 0) >= s.lastSeq ? target.playerOfMatch : s.match.playerOfMatch,
         },
         summaries: Array.isArray(target.highlights) ? mergeSummaries(s.summaries, target.highlights) : s.summaries,
       } : s);
@@ -177,7 +189,7 @@ export function useMatchCentre(options: Options) {
       clear('refresh');
       timers.refresh = window.setTimeout(async () => {
         try {
-          await loadMatches();
+          if (!await loadMatches()) return;
           const s = get();
           const target = s.follow ? liveMatch(s.matches) : s.matches.find((m) => sameId(m.id, s.match?.id));
           if (!target || !s.match) return;
@@ -260,7 +272,7 @@ export function useMatchCentre(options: Options) {
       if (get().offline) {
         update((s) => ({ ...s, offline: false, banner: null }));
         refreshMatchesSoon();
-      }
+      } else if (get().match && !get().match?.roundInfo) refreshMatchesSoon();
       refreshLeaderboard();
       const id = get().match?.id;
       if (!id) return;
@@ -307,7 +319,7 @@ export function useMatchCentre(options: Options) {
           if (navigator.onLine) {
             try {
               const old = get().lastSeq;
-              await loadMatches();
+              await loadMatches(true);
               if (!get().match || get().lastSeq < old) await selectMatch('demo');
             } catch { /* connect() reports the state */ }
           }
@@ -319,7 +331,7 @@ export function useMatchCentre(options: Options) {
     async function boot() {
       const snap = restoreSnapshot();
       try {
-        await loadMatches();
+        await loadMatches(true);
         const s = get();
         const saved = read<string | null>(KEYS.match, null);
         const pick = !s.follow && s.matches.some((m) => sameId(m.id, saved)) ? saved! : liveMatch(s.matches)?.id;

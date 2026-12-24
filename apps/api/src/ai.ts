@@ -1,3 +1,5 @@
+import { wicketText, type Dismissal } from './cricket.js';
+
 export type Model = (system: string, data: unknown, timeout?: number) => Promise<string | null>;
 export function provider(env = process.env): Model {
   let inFlight = 0;
@@ -19,11 +21,14 @@ export function provider(env = process.env): Model {
     finally { inFlight--; }
   };
 }
-export type Facts = { batter:string; bowler:string; kind:string; batRuns:number; extraRuns:number };
+export type Facts = { batter:string; bowler:string; kind:string; batRuns:number; extraRuns:number; dismissal?: Dismissal };
 export function lines(b: Facts): string[] {
   if (b.kind==='wide') return [`${b.bowler} sends it wide. One extra.`, `Wide called against ${b.bowler}. The tally ticks up by one.`];
   if (b.kind==='no-ball') return [`No-ball from ${b.bowler}; one extra and a free hit to come.`, `An extra for the no-ball from ${b.bowler}. Free hit next.`];
-  if (b.kind==='wicket') return [`Wicket! ${b.bowler} dismisses ${b.batter}.`, `${b.batter} has to go. A wicket for ${b.bowler}!`];
+  if (b.kind==='wicket') {
+    const detail = wicketText(b.batter, b.bowler, b.dismissal);
+    return [`Wicket! ${detail}`, `${detail} That's a wicket!`];
+  }
   if (b.batRuns===6) return [`Six! ${b.batter} clears the boundary.`, `${b.batter} goes all the way for six.`];
   if (b.batRuns===4) return [`Four! ${b.batter} finds the boundary.`, `${b.batter} adds a boundary off ${b.bowler}.`];
   if (b.batRuns===0) return [`Dot ball. No run for ${b.batter}.`, `${b.bowler} keeps ${b.batter} scoreless on that delivery.`];

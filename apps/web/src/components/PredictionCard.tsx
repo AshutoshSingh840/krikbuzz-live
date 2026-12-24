@@ -38,25 +38,24 @@ export function PredictionCard({ prediction, previous, myPick, draft, signedIn, 
     if (!pending) keepFocus.current = false;
   });
 
-  if (!prediction) {
+  if (!prediction?.open) {
     return (
       <section ref={section} id="predict" className="card predict" aria-label="Over prediction" aria-live="polite" tabIndex={-1}>
-        <h2 className="card-title">Call the over</h2>
-        <p className="empty">Predictions open before each over.</p>
+        <h2 className="card-title">Over predictions</h2>
+        <p className="empty">{prediction ? 'No more overs to predict in this innings.' : 'Predictions open before each over.'}</p>
+        {note && <p className="pr-note" role="status">{note}</p>}
         <Previous previous={previous} />
       </section>
     );
   }
 
   const label = overLabel(prediction.over);
-  const open = Boolean(prediction.open);
   const locked = myPick != null;
   const selected = myPick ?? draft;
 
   let status;
   if (note) status = note;
-  else if (locked) status = <>Your call: <b>{myPick}</b>. {open ? 'Locked in.' : 'Settles at the end of the over.'}</>;
-  else if (!open) status = 'Locked. The first ball of this over has been bowled.';
+  else if (locked) status = <>Your call: <b>{myPick}</b>. Locked in.</>;
   else if (!signedIn) status = 'Sign in to make a call. Exact bucket 10 pts, adjacent 3.';
   else status = 'Exact bucket 10 pts · adjacent 3. Closes on the first ball.';
 
@@ -69,23 +68,23 @@ export function PredictionCard({ prediction, previous, myPick, draft, signedIn, 
   return (
     <section ref={section} id="predict" className="card predict" aria-label="Over prediction" aria-live="polite" tabIndex={-1}>
       <div className="card-head">
-        <h2 className="card-title">Call {label}</h2>
-        <span className="pill" data-open={String(open)}>{open ? 'Open' : 'Closed'}</span>
+        <h2 className="card-title">Predict next over</h2>
+        <span className="pill" data-open="true">Open</span>
       </div>
-      <p className="pr-sub">Innings {prediction.innings} · how many runs off the over?</p>
+      <p className="pr-sub"><b>{label}</b> · Innings {prediction.innings % 2 === 1 ? 1 : 2}</p>
       <form className="pr-form" onSubmit={submit}>
-        <fieldset disabled={!open || locked}>
+        <fieldset disabled={locked}>
           <legend className="sr-only">Runs in {label}</legend>
           <div className="buckets">
             {BUCKETS.map((b) => (
               <label className="bucket" key={b}>
-                <input type="radio" name="bucket" value={b} checked={selected === b} disabled={!open || locked || pending} onChange={() => onDraft(b)} />
+                <input type="radio" name="bucket" value={b} checked={selected === b} disabled={locked || pending} onChange={() => onDraft(b)} />
                 <span><b>{b}</b><small>runs</small></span>
               </label>
             ))}
           </div>
         </fieldset>
-        <button type="submit" className="btn btn-primary" disabled={!open || locked || pending}>
+        <button type="submit" className="btn btn-primary" disabled={locked || pending}>
           {pending ? 'Locking…' : signedIn ? 'Lock prediction' : 'Sign in to predict'}
         </button>
       </form>

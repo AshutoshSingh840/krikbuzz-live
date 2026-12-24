@@ -2,6 +2,7 @@ import type { Api } from '../lib/api';
 import { ballToken, chaseLine, currentOver, overLabel, resolveTeam, resultText } from '../lib/format';
 import type { Ball, Match, Score } from '../lib/types';
 import { Scorecard } from './Scorecard';
+import { Squads } from './Squads';
 
 type Props = {
   match: Match | null;
@@ -41,6 +42,11 @@ function ScoreBody({ match, status, balls, allBalls, connection }: Pick<Props, '
     );
   }
   const result = resultText(match.result);
+  const award = match.playerOfMatch;
+  const figures = award && [
+    award.runs > 0 && `${award.runs} run${award.runs === 1 ? '' : 's'}`,
+    award.wickets > 0 && `${award.wickets} wicket${award.wickets === 1 ? '' : 's'}`,
+  ].filter(Boolean).join(' · ');
   const batting = resolveTeam(match.teams, score.team);
   const live = !score.ended && !result;
   const statusLabel = result ? 'Result' : score.ended ? 'Innings break' : connection === 'offline' ? 'Offline' : connection === 'connecting' ? 'Connecting' : 'Live';
@@ -91,6 +97,12 @@ function ScoreBody({ match, status, balls, allBalls, connection }: Pick<Props, '
         </div>
       )}
       {result && <p className="sb-result">{result}</p>}
+      {result && score.ended && award && (
+        <div className="sb-award">
+          <h2>Player of the Match</h2>
+          <p><strong>{award.name}</strong> <span>{resolveTeam(match.teams, award.team).name} · {figures}</span></p>
+        </div>
+      )}
     </>
   );
 }
@@ -125,7 +137,10 @@ export function Scoreboard({ match, balls, status, announce, flash, connection, 
       <div id="sb-body" className="sb-body"><ScoreBody match={match} status={status} balls={shown} allBalls={balls} connection={connection} /></div>
       <div id="over-strip" className="over-strip" hidden={!shown.length}><OverStrip balls={shown} /></div>
       {match && status !== 'loading' && (
-        <Scorecard key={match.id} matchId={match.id} latestSeq={latestSeq} teams={Array.isArray(match.teams) ? match.teams : []} api={api} />
+        <>
+          <Scorecard key={match.id} matchId={match.id} latestSeq={latestSeq} connection={connection} teams={Array.isArray(match.teams) ? match.teams : []} api={api} />
+          <Squads key={`${match.id}-squads`} teams={match.teams} />
+        </>
       )}
       <p id="sb-announce" className="sr-only" aria-live="polite">{announce}</p>
     </section>

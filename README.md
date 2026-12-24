@@ -1,6 +1,10 @@
 # Krikbuzz Live
 
-A mobile-first India–Australia cricket match centre. Follow the simulated match ball by ball, open **Full scorecard** for both innings as they are played, predict the next over, chat, and ask questions about the stored scorecard.
+A mobile-first India–Australia cricket match centre. Follow the simulated match ball by ball, open **Full scorecard** for both innings as they are played, predict the next over, chat, and ask questions about the stored scorecard. New wickets show the dismissal type, credited bowler, and catcher or wicketkeeper where relevant. Older deliveries retain their recorded bowler without guessing the dismissal type.
+
+The fixture header shows Wankhede Stadium, Mumbai, and the demo round’s start date and time in IST once the first delivery is recorded. Open **Match details** for the venue guide and toss. The toss is also pinned above ball-by-ball **Commentary**.
+
+Open **Team squads** for both playing XIs, with captains and wicketkeepers marked. Bench and support staff are only listed when the fixture includes them. In the **Full scorecard**, partnership ribbons compare stands on the same scale within each innings. Each ribbon separates the two batters’ runs and extras, with exact runs and balls listed below. At the result, the demo awards Player of the Match using 1 point per run off the bat and 20 per bowler-credited wicket. Ties favour more wickets, then name and team code. No award is given if nobody scored off the bat or took a wicket.
 
 ## Run locally
 
@@ -29,10 +33,11 @@ For frontend development, run `npm run dev:api` and `npm run dev` in separate te
 
 A delivery, its sequence, innings state and prediction settlement commit together. Live sockets get the committed ball, while commentary enrichment and notification delivery run separately. Each WebSocket reconnect supplies its last seen sequence to replay only missing balls. Start **one** API replica with one simulator. Redis and multiple API replicas are out of scope for this migration.
 
-The default simulator generates a ball every 2.6 seconds. Wides and no-balls add an extra without advancing the legal ball count. The first delivery of an over locks its predictions, even if it is illegal. Exact predictions earn 10 points and adjacent buckets earn 3. Predictions for overs that never start are voided.
+The demo defaults to **20 overs per side**, with a delivery every 2.6 seconds. An innings ends earlier if the batting side is all out or reaches the chase target. Wides and no-balls add an extra without advancing the legal ball count. The first delivery of an over locks its predictions, even if it is illegal. Exact predictions earn 10 points and adjacent buckets earn 3. Predictions for overs that never start are voided.
 
 ## Optional configuration
 
+- **Match length:** Set `MAX_OVERS` to override the default (1–50). The database records the format when it is initialized. For a 20-over demo alongside an existing 5-over demo, point `DATABASE_URL` to a fresh database and set `MAX_OVERS=20` or leave it unset. To keep using the old database, keep `MAX_OVERS=5`. Do not reset or relabel it.
 - **Accounts:** Public signup creates a fan and signs them in immediately. Email is an unverified login identifier. Set both `ADMIN_EMAIL` and `ADMIN_PASSWORD` privately to bootstrap an admin. Only an admin can trigger manual deliveries.
 - **AI:** Configure all of `LLM_BASE_URL`, `LLM_MODEL` and `LLM_API_KEY` for an OpenAI-compatible endpoint. Without them, the site uses rules-based commentary, highlights, Ask intent matching and a limited local chat filter. With a provider, chat and questions can be sent for moderation and classification. Account credentials are not sent.
 - **Wicket alerts:** Generate a VAPID pair with `npm exec -- web-push generate-vapid-keys`, then configure `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, and `VAPID_SUBJECT` on the API. Keep the private key out of Git and use HTTPS outside localhost.
@@ -43,10 +48,10 @@ JSON write requests use `Content-Type: application/json`. Signed-in routes use `
 
 | Request | Purpose |
 | --- | --- |
-| `GET /api/health`, `GET /api/matches` | Readiness and current score snapshot |
+| `GET /api/health`, `GET /api/matches` | Readiness and current score snapshot, including squads and the completed round’s award |
 | `POST /api/auth/signup`, `/login`, `/logout` | Signup (`email`, `password`, `name`), login and session revocation |
-| `GET M/scorecard` | Current match round: batting, bowling, extras, partnership and fall of wickets |
-| `GET M/balls?since=0&limit=100` | Ordered deliveries after the given sequence; omit `since` for the most recent balls |
+| `GET M/scorecard` | Current match round: batting, bowling, extras, all batting partnerships and fall of wickets |
+| `GET M/balls?since=0&limit=100` | Ordered deliveries after the given sequence; the final ball includes the award. Omit `since` for the most recent balls |
 | `POST M/predictions`, `GET M/leaderboard` | Save a pick (`innings`, zero-based `over`, `bucket`) and read settled points |
 | `GET M/chat`, `POST M/chat` | Read recent messages or send moderated `text` |
 | `POST M/ask`, `POST M/simulate` | Ask a grounded `question` or advance the match as an admin |

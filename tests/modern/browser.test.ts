@@ -16,8 +16,8 @@ let browser: Browser;
 before(async () => { if (!skip) browser = await chromium.launch({ executablePath: chrome, args: ['--disable-background-networking', '--no-proxy-server'] }); });
 after(async () => { await browser?.close(); });
 
-async function scenario(fn: (p: Page, ctx: BrowserContext, app: Awaited<ReturnType<typeof startApp>>) => Promise<void>, workers: 'allow' | 'block' = 'block') {
-  const app = await startApp({ model: mockModel({ commentary: () => 'A', moderation: () => 'ALLOW', highlights: () => '1,2,3' }).model, maxOvers: 1 });
+async function scenario(fn: (p: Page, ctx: BrowserContext, app: Awaited<ReturnType<typeof startApp>>) => Promise<void>, workers: 'allow' | 'block' = 'block', maxOvers = 1) {
+  const app = await startApp({ model: mockModel({ commentary: () => 'A', moderation: () => 'ALLOW', highlights: () => '1,2,3' }).model, maxOvers });
   const ctx = await browser.newContext({ viewport: { width: 320, height: 740 }, reducedMotion: 'reduce', serviceWorkers: workers });
   ctx.setDefaultTimeout(5000);
   await ctx.route('**/*', route => new URL(route.request().url()).origin === app.base ? route.continue() : route.abort());
@@ -136,6 +136,27 @@ describe('React browser flows', { skip }, () => {
     await p.click('#tab-board'); await noOverflow(p);
   }));
 
+  test('320px: live Over 1 stays distinct from predictions for Over 2', { timeout: 30_000 }, () => scenario(async (p, _ctx, { app, base }) => {
+    await p.goto(base); await live(p);
+    const prediction = p.getByRole('region', { name: 'Over prediction' });
+    await prediction.getByRole('heading', { name: 'Predict next over' }).waitFor();
+    await text(p, '#predict .pr-sub', 'Over 1 · Innings 1');
+    await app.step(O.wide);
+    await p.getByRole('list', { name: 'Deliveries in over 1', exact: true }).locator('[title="0.1wd"]').waitFor();
+    await text(p, '#predict .pr-sub', 'Over 2 · Innings 1');
+    await steps(app, Array(6).fill(O.dot));
+    await p.getByRole('list', { name: 'Deliveries in over 1', exact: true }).locator('[title="0.6"]').waitFor();
+    await text(p, '.feed-over', 'End of Over 1');
+    await text(p, '.pr-prev', 'Over 1 went for 1');
+    await app.step(O.dot);
+    await p.getByRole('list', { name: 'Deliveries in over 2', exact: true }).locator('[title="1.1"]').waitFor();
+    await prediction.getByText('No more overs to predict in this innings.').waitFor();
+    assert.doesNotMatch(await prediction.innerText(), /Over 3/);
+    await steps(app, Array(5).fill(O.dot));
+    await text(p, '#predict .pr-sub', 'Over 1 · Innings 2');
+    await noOverflow(p);
+  }, 'block', 2));
+
   test('320px: full scorecard opens from the keyboard and follows both innings live', { timeout: 30_000 }, () => scenario(async (p, _ctx, { app, base }) => {
     let requests = 0;
     p.on('request', request => { if (new URL(request.url()).pathname.endsWith('/scorecard')) requests++; });
@@ -175,6 +196,188 @@ describe('React browser flows', { skip }, () => {
     await text(p, '.sb-kicker', 'Innings 1');
     await india.locator('tr[data-status=not-out]').filter({ hasText: 'Smriti Mandhana' }).waitFor();
     await innings.waitFor({ state: 'hidden' });
+  }));
+
+  test('320px: keyboard-accessible venue guide and pinned toss follow the demo round', { timeout: 30_000 }, () => scenario(async (p, ctx, { app, base }) => {
+    await p.goto(base); await live(p);
+    const fixture = p.locator('#fixture');
+    await fixture.locator('summary').getByText('Wankhede Stadium, Mumbai').waitFor();
+    await fixture.locator('summary').focus(); await p.keyboard.press('Enter');
+    const venue = fixture.getByRole('region', { name: 'Venue guide' });
+    for (const detail of ['Mumbai, India', '33,108', 'India', 'Mumbai Cricket Association', 'Mumbai Indians']) {
+      await venue.getByText(detail, { exact: true }).waitFor();
+    }
+    await venue.getByRole('link', { name: 'Source: Mumbai Indians' }).waitFor();
+    const toss = p.getByRole('region', { name: 'Demo toss · Before play' });
+    const call = 'Alyssa Healy (Australia) called heads. The coin landed tails.';
+    await toss.getByText(call, { exact: true }).waitFor();
+    await fixture.getByRole('region', { name: 'Demo toss' }).getByText(call, { exact: true }).waitFor();
+    assert.equal(await p.locator('.feed-item').count(), 0);
+    await fixture.getByText('Awaiting first ball', { exact: true }).waitFor();
+    const first = await app.step(O.wide);
+    const firstStart = new Date(first.createdAt).toISOString();
+    const summaryStart = fixture.locator('summary time');
+    await fixture.locator(`summary time[datetime="${firstStart}"]`).waitFor();
+    assert.match(await summaryStart.innerText(), /IST$/);
+    await steps(app, Array(6).fill(O.dot));
+    const final = await app.step(O.two);
+    await p.locator(`.feed-item[data-seq="${final.seq}"]`).waitFor();
+    await toss.getByText('India won the toss and chose to bat.', { exact: true }).waitFor();
+    assert.equal(await summaryStart.getAttribute('datetime'), firstStart);
+    const next = await app.step(O.one);
+    const nextStart = new Date(next.createdAt).toISOString();
+    await toss.getByText('Australia won the toss and chose to bowl.', { exact: true }).waitFor();
+    await fixture.locator(`summary time[datetime="${nextStart}"]`).waitFor();
+    assert.equal(await toss.count(), 1);
+    await noOverflow(p);
+    await p.setViewportSize({ width: 1360, height: 900 });
+    await noOverflow(p);
+    const fresh = await ctx.newPage();
+    await fresh.goto(base); await live(fresh);
+    await fresh.getByRole('region', { name: 'Demo toss · Before play' }).getByText('Australia won the toss and chose to bowl.').waitFor();
+    assert.equal(await fresh.locator('#fixture summary time').getAttribute('datetime'), nextStart);
+  }));
+
+  test('320px: squads and both partnerships render, and the award follows the live result', { timeout: 30_000 }, () => scenario(async (p, ctx, { app, base }) => {
+    await p.goto(base); await live(p);
+    const squads = p.locator('#squads');
+    await squads.locator('summary').focus(); await p.keyboard.press('Enter');
+    const india = squads.getByRole('region', { name: 'India squad' });
+    const australia = squads.getByRole('region', { name: 'Australia squad' });
+    await india.getByText('Bench', { exact: true }).waitFor();
+    await australia.getByText('Support Staff', { exact: true }).waitFor();
+    await india.locator('abbr[title="wicketkeeper"]').waitFor();
+    assert.equal(await australia.locator('abbr[title="captain"]').count(), 1);
+    await noOverflow(p);
+    await p.setViewportSize({ width: 1360, height: 900 });
+    await noOverflow(p);
+    await p.setViewportSize({ width: 320, height: 740 });
+    await squads.locator('summary').click();
+
+    await steps(app, [O.four, O.wide, O.wicket, O.six]);
+    const card = p.locator('#scorecard');
+    await card.locator('summary').click();
+    const pairs = card.getByRole('region', { name: 'India Partnerships' });
+    await pairs.getByText('1st wicket', { exact: true }).waitFor();
+    await pairs.getByText('At the crease', { exact: true }).waitFor();
+    await pairs.getByText('Jemimah Rodrigues', { exact: true }).waitFor();
+    assert.deepEqual(await pairs.locator('.sc-pair-head > :last-child').allTextContents(), ['5 runs (2 balls)', '6 runs (1 ball)']);
+    const ribbons = pairs.locator('.sc-ribbon');
+    assert.equal(await ribbons.count(), 2);
+    assert.equal(await ribbons.first().getAttribute('viewBox'), '0 0 6 8');
+    assert.deepEqual(await ribbons.first().locator('rect').evaluateAll(rects => rects.map(rect => [rect.getAttribute('x'), rect.getAttribute('width')])), [['0', '4'], ['4', '1']]);
+    assert.equal(await ribbons.first().locator('.sc-run-2').evaluate(rect => getComputedStyle(rect).fill), 'rgb(224, 226, 223)');
+    await noOverflow(p);
+    await steps(app, [O.dot, O.dot, O.dot]);
+    await pairs.getByText('Unbroken', { exact: true }).waitFor();
+    assert.equal(await pairs.getByText('At the crease', { exact: true }).count(), 0);
+    const award = p.locator('.sb-award');
+    assert.equal(await award.count(), 0);
+    await steps(app, [O.six, O.six]);
+    const chase = card.getByRole('region', { name: 'Australia Partnerships' });
+    await chase.getByText('Alyssa Healy', { exact: true }).waitFor();
+    const notOut = card.getByRole('table', { name: 'Australia batting' })
+      .getByRole('rowheader', { name: 'Alyssa Healy not out', exact: true });
+    await notOut.waitFor();
+    assert.equal(await notOut.locator('.sc-name').innerText(), 'Alyssa Healy*');
+    assert.equal(await notOut.locator('.sc-status').count(), 0);
+    await award.getByRole('heading', { name: 'Player of the Match' }).waitFor();
+    await award.getByText('Darcie Brown', { exact: true }).waitFor();
+    await award.getByText('Australia · 1 wicket', { exact: true }).waitFor();
+    await noOverflow(p);
+    const reloaded = await ctx.newPage();
+    await reloaded.goto(base); await live(reloaded);
+    await text(reloaded, '.sb-award', 'Darcie Brown');
+    await app.step(O.one);
+    await award.waitFor({ state: 'hidden' });
+    await reloaded.locator('.sb-award').waitFor({ state: 'hidden' });
+  }));
+
+  test('320px: live wickets name the dismissed batter, catcher and bowler', { timeout: 30_000 }, () => scenario(async (p, _ctx, { app, base }) => {
+    await p.goto(base); await live(p);
+    const card = p.locator('#scorecard');
+    await card.locator('summary').click();
+    await steps(app, [O.four, O.dot]);
+    const wicket = await app.step({ ...O.wicket, kind: 'wicket', dismissal: 'caught' });
+    const { batter, bowler } = wicket;
+    const fielder = wicket.dismissal?.fielder;
+    assert.ok(fielder);
+    const credit = `by ${fielder} off ${bowler}`;
+    const line = p.locator(`.feed-item[data-seq="${wicket.seq}"]`);
+    await line.getByText('AI', { exact: true }).waitFor();
+    await line.getByText(`${batter} is out, caught ${credit}`, { exact: false }).waitFor();
+    const batting = card.getByRole('table', { name: 'India batting' });
+    const row = batting.locator('tr[data-status=out]').filter({ hasText: batter });
+    await row.locator('.sc-status').getByText(`c ${fielder} b ${bowler}`, { exact: true }).waitFor();
+    assert.equal(await row.locator('.sc-name').innerText(), batter);
+    await row.getByRole('rowheader', { name: `${batter} Caught ${credit}`, exact: true }).waitFor();
+    assert.deepEqual(await row.getByRole('cell').allTextContents(), ['4', '3', '1', '0', '133.33']);
+    await card.locator('.sc-fow').getByText(`Caught ${credit}`, { exact: false }).waitFor();
+    await noOverflow(p);
+  }));
+
+  test('full scorecard recovers on reconnect without waiting for a new delivery', { timeout: 30_000 }, () => scenario(async (p, ctx, { app, base }) => {
+    await app.step(O.four);
+    await p.goto(base); await live(p);
+    await ctx.setOffline(true);
+    await p.locator('#conn[data-state="offline"]').waitFor();
+    const card = p.locator('#scorecard');
+    await card.locator('summary').click();
+    await card.getByText(/scorecard is unavailable/i).waitFor();
+    await ctx.setOffline(false); await live(p);
+    await card.getByRole('table', { name: 'India batting' }).waitFor();
+    assert.equal(await card.getByRole('button', { name: 'Retry' }).count(), 0);
+  }));
+
+  test('full scorecard rejects a snapshot older than the visible score and can retry', { timeout: 30_000 }, () => scenario(async (p, _ctx, { app, base }) => {
+    await app.step(O.four);
+    await p.goto(base); await live(p);
+    await p.route('**/api/matches/demo/scorecard', route => route.fulfill({ json: { seq: 0, innings: [] } }), { times: 1 });
+    const card = p.locator('#scorecard');
+    await card.locator('summary').click();
+    await card.getByRole('button', { name: 'Retry' }).click();
+    await card.getByRole('table', { name: 'India batting' }).waitFor();
+  }));
+
+  test('a delayed match refresh cannot discard deliveries received while it was in flight', { timeout: 30_000 }, () => scenario(async (p, _ctx, { app, base }) => {
+    // Observe a completed refresh in the browser, after React has processed its response.
+    await p.addInitScript(() => {
+      const fetchOriginal = window.fetch.bind(window);
+      window.fetch = async (...args) => {
+        const response = await fetchOriginal(...args);
+        if (response.headers.has('x-qa-held-refresh')) {
+          const json = response.json.bind(response);
+          response.json = async () => {
+            const body = await json();
+            setTimeout(() => { document.documentElement.dataset.qaRefresh = 'applied'; }, 0);
+            return body;
+          };
+        }
+        return response;
+      };
+    });
+    await p.goto(base); await live(p);
+    let markHeld!: () => void;
+    const held = new Promise<void>(resolve => { markHeld = resolve; });
+    let release!: () => void;
+    const gate = new Promise<void>(resolve => { release = resolve; });
+    await p.route('**/api/matches', async route => {
+      const response = await route.fetch();
+      markHeld();
+      await gate;
+      await route.fulfill({ response, headers: { ...response.headers(), 'x-qa-held-refresh': 'yes' } });
+    }, { times: 1 });
+    try {
+      await app.step(O.four);
+      await held;
+      await app.step(O.one);
+      await p.locator('.feed-item[data-seq="2"]').waitFor();
+    } finally { release(); }
+    await p.locator('html[data-qa-refresh="applied"]').waitFor();
+    assert.deepEqual(await p.locator('.feed-item').evaluateAll(rows => rows.map(row => (row as HTMLElement).dataset.seq)), ['2', '1']);
+    await app.step(O.dot);
+    await p.locator('.feed-item[data-seq="3"]').waitFor();
+    assert.deepEqual(await p.locator('.feed-item').evaluateAll(rows => rows.map(row => (row as HTMLElement).dataset.seq)), ['3', '2', '1']);
   }));
 
   test('service worker reloads a saved scoreboard offline and reconnects without duplicate deliveries', { timeout: 60_000 }, () => scenario(async (p, ctx, { app, base }) => {

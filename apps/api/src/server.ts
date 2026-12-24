@@ -36,7 +36,7 @@ function config(env: NodeJS.ProcessEnv): AppOptions {
   if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error('PORT must be 0–65535.');
   if (!Number.isInteger(interval) || interval < 500 || interval > 3000) throw new Error('BALL_INTERVAL_MS must be 500–3000.');
   return {
-    databaseUrl: DATABASE_URL, hostname: HOST ?? '127.0.0.1', port, interval, maxOvers: Number(MAX_OVERS ?? 5), seed: true,
+    databaseUrl: DATABASE_URL, hostname: HOST ?? '127.0.0.1', port, interval, maxOvers: MAX_OVERS === undefined ? undefined : Number(MAX_OVERS), seed: true,
     origin, trustedProxies: parseTrustedProxies(TRUSTED_PROXY_IPS),
     admin: ADMIN_EMAIL && ADMIN_PASSWORD ? { email: ADMIN_EMAIL, password: ADMIN_PASSWORD } : undefined,
     model: provider(env), moderationRequired: !!LLM_API_KEY,

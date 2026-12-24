@@ -1,0 +1,11 @@
+.git
+.env*
+data
+node_modules
+tests
+docs
+*.sqlite*
+test-run
+TASKS.txt
+
+**/dist

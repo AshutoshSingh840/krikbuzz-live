@@ -1,0 +1,45 @@
+{
+  "name": "krikbuzz-live",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24.0.0 <25"
+  },
+  "scripts": {
+    "dev": "vite --host 127.0.0.1 --config apps/web/vite.config.ts",
+    "dev:api": "node --env-file-if-exists=.env --watch --import tsx apps/api/src/server.ts",
+    "build": "npm run build:api && npm run build:web",
+    "build:api": "tsc -p apps/api/tsconfig.json",
+    "build:web": "tsc -p apps/web/tsconfig.json && vite build --config apps/web/vite.config.ts",
+    "check:release": "node test-run/check-links.ts && node test-run/secrets.ts",
+    "start": "node --env-file-if-exists=.env apps/api/dist/server.js",
+    "test": "npm run check:tests && node --import tsx --test tests/modern/*.test.ts",
+    "test:local": "npm run check:tests && node --import tsx tests/run-postgres.ts",
+    "check:tests": "tsc -p tests/tsconfig.json"
+  },
+  "dependencies": {
+    "@node-rs/argon2": "^2.0.2",
+    "express": "^5.2.1",
+    "pg": "^8.16.3",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "web-push": "^3.6.7",
+    "ws": "^8.18.3"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.5",
+    "@types/node": "^24.0.0",
+    "@types/pg": "^8.15.6",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "@types/web-push": "^3.6.4",
+    "@types/ws": "^8.18.1",
+    "@vitejs/plugin-react": "^5.1.1",
+    "embedded-postgres": "18.4.0-beta.17",
+    "playwright": "^1.64.1",
+    "tsx": "^4.20.6",
+    "typescript": "~5.9.3",
+    "vite": "^7.2.0"
+  }
+}

@@ -1,0 +1,32 @@
+KRIKBUZZ LIVE: REACT / EXPRESS / POSTGRESQL MIGRATION
+
+Local rewrite
+[x] STACK-01: React + TypeScript/Vite UI, Node.js/Express API and PostgreSQL store.
+[x] STACK-02: Versioned transactional SQL migrations and npm lockfile.
+[x] STACK-03: API and React production build, strict test typecheck.
+[x] STACK-04: Full local acceptance: 88/88 tests, no failures or skips, including
+    five Chromium browser scenarios, compiled production startup and 50 clients.
+[x] STACK-05: Independent final source review found no blockers; evidence in
+    test-run/RESULTS.md. Docker and hosted/provider gates remain open.
+
+Launch and submission
+[ ] RELEASE-02: Verify commentary, Ask, moderation and highlights with a real
+    AI provider. Local tests use rules and mocks only.
+[ ] RELEASE-03: Real screen-reader walkthrough. Deferred by request.
+[ ] RELEASE-04: Review the final files and history for credentials before publishing.
+[ ] RELEASE-05: Publish the migration and verify signed-out access, GitHub Actions,
+    and Docker build. The migration is local; the previous CI result was for Bun.
+[ ] RELEASE-06: Deploy one Express instance and PostgreSQL with HTTPS/WSS.
+    Verify production readiness, account flows, score cadence, and reconnect.
+[ ] RELEASE-07: Test 50 clients on the public deployment, including end-to-end
+    latency under one second and ordered, gap-free, duplicate-free replay.
+[ ] RELEASE-08: Submit the verified GitHub link. Deferred by request.
+    Deadline: 27 December 2026, 11:59 PM IST. The submitted link locks.
+
+Optional and deferred
+[ ] G1: Multi-instance fan-out is out of scope; run one simulator and API replica.
+[ ] PUSH: Real browser wicket notification over HTTPS with permission and opt-out.
+[ ] VOICE: Physical microphone in Ask and chat, including typed fallback.
+[ ] OFFLINE: Hosted cache reload and online recovery.
+[ ] DATA: Import existing SQLite accounts and match history only if needed. No
+    legacy data was copied or altered as part of the rewrite.

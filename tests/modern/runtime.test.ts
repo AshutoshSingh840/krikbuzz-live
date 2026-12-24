@@ -58,7 +58,7 @@ test('built Node server starts, serves React, streams a simulated delivery, and 
 
     const { matches: [match] } = (await api('/api/matches')).json;
     assert.ok(match.seq >= 9, 'production demo seeded at startup');
-    assert.equal(match.maxOvers, 20, 'compiled server defaults to 20 overs when MAX_OVERS is unset');
+    assert.equal(match.maxOvers, 5, 'compiled server defaults to five overs when MAX_OVERS is unset');
     socket = connect(wsUrl(match.seq), { Origin: base });
     const update = await socket.waitFor(m => m.type === 'ball', 5000);
     assert.equal(update.seq, match.seq + 1);

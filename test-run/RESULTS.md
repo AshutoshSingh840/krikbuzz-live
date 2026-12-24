@@ -77,3 +77,9 @@ The Node 24 release check passed for eight Markdown documents and the pattern sc
 ## Local 20-over simulation
 
 The production build and CI-mode suite passed on Node.js 24.19.0: **117 tests in 13 suites, no failures or skips**. The compiled server reported 20 overs per side with `MAX_OVERS` unset. A deterministic match verified that wides and no-balls do not advance the 120-legal-ball limit, that no pick opens for a 21st over, and that both scorecards reach 20.0 before the next round starts. The 2.6-second default interval and stored database format guard are unchanged. Existing previews and their databases were not altered.
+
+## Local five-over default and free staging health check
+
+The production build, guarded PostgreSQL and Chromium suite and release checks passed on Node.js 24.19.0: **121 tests in 13 suites, no failures or skips**. The compiled server defaults to five overs with `MAX_OVERS` unset. Both innings were tested through 30 legal balls, including extras, last-over prediction closure and the next round. The explicit 20-over override was also tested through both innings. Existing match data was not changed.
+
+Mocked checks verified that the optional Cloudflare Worker targets only the configured Render HTTPS origin, makes one uncached read-only request per trigger, and rejects redirects, cold-start HTML and unhealthy responses. No hosted Worker, Render resource, public probe or Docker build was run for this change.

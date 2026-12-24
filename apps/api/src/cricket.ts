@@ -1,4 +1,4 @@
-export const DEFAULT_MAX_OVERS = 20;
+export const DEFAULT_MAX_OVERS = 5;
 
 export const teams = [
   { code: 'IND', name: 'India', captain: 'Harmanpreet Kaur', keeper: 'Richa Ghosh', players: ['Smriti Mandhana','Shafali Verma','Jemimah Rodrigues','Harmanpreet Kaur','Richa Ghosh','Deepti Sharma','Yastika Bhatia','Radha Yadav','Renuka Singh','Pooja Vastrakar','Shreyanka Patil'] },

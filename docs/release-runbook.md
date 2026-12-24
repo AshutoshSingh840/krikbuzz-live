@@ -8,12 +8,22 @@ CI also runs `docker build -t krikbuzz-live:ci .` then `bash test-run/docker-smo
 
 ## Hosted setup
 
-1. Use one long-running Express process and a dedicated PostgreSQL database with a durable volume or managed backups. Configure `DATABASE_URL` as a private deploy secret. Startup applies versioned migrations. A new database defaults to 20 overs per side. Keep the existing `MAX_OVERS` when reusing a database; use a separate fresh database to switch from a 5-over demo to 20 without altering old data. Do not set `REDIS_URL`, enable extra API replicas, or point it at the legacy SQLite preview.
+1. Use one long-running Express process and a dedicated PostgreSQL database with a durable volume or managed backups. Configure `DATABASE_URL` as a private deploy secret. Startup applies versioned migrations. A new database defaults to five overs per side. Keep the original `MAX_OVERS` when reusing an existing database (for example, `MAX_OVERS=20` on an existing 20-over database); use a fresh database to change formats. Do not set `REDIS_URL`, enable extra API replicas, or point it at the legacy SQLite preview.
 2. Use the included Docker image to serve HTTP and `/ws`; expose the platform port and health-check `/api/health`. Terminate TLS at a proxy that supports WebSocket upgrades. Set `PUBLIC_ORIGIN` to the exact public HTTPS frontend origin. Only populate `TRUSTED_PROXY_IPS` if the trusted immediate proxy overwrites `X-Real-IP` from a validated address.
 3. If using Vercel for the React frontend, build it with Vite using `VITE_API_ORIGIN` set to the public HTTPS URL of the long-running API. Deploy `apps/web/dist`. On Express set `PUBLIC_ORIGIN` to the Vercel site's exact HTTPS origin for API CORS and WebSocket validation. Keep the simulator on the backend host. Do not copy server secrets into `VITE_*` settings.
 4. Configure admin, AI and wicket alerts via private environment variables where enabled. Verify real moderation in staging before public use. Rules-only mode does not establish real moderation coverage.
 5. After deployment, verify `/api/health` and direct browser load at 320px and desktop. In two independent browser profiles, use synthetic staging accounts to cover signup, login, role restrictions (fan cannot simulate), predictions and settlement, chat, grounded Ask, logout, and ordered recovery after disconnect. Verify the simulator advances at the configured cadence and only one instance is running. Avoid public test posts or account changes without approval.
 6. Check hosted offline reload, real VAPID delivery and physical dictation where required. Screen-reader walkthrough and final submission are deferred at the user's request.
+
+## Optional free Render staging health check
+
+After the fresh Render Free app and database are deployed and `/api/health` responds with `{"status":"ok"}`, you can deploy the [scheduled Worker](../deploy/render-keepalive/worker.ts) on Cloudflare Workers Free. It makes one uncached, read-only HTTPS request directly to Render every 10 minutes, even when the site has no visitors. It has no public route and takes no credentials. Run from the repository root with Wrangler authenticated to your Cloudflare account and `RENDER_ORIGIN` set to the actual `https://…onrender.com` staging origin:
+
+```sh
+npx wrangler@4 deploy --config deploy/render-keepalive/wrangler.toml --var "RENDER_ORIGIN:$RENDER_ORIGIN"
+```
+
+Check that Cron Events show a successful scheduled execution. To stop recurring requests, remove the Worker’s Cron Trigger or set `crons = []` and redeploy. Use only one monitor per staging app. This is best-effort: missed triggers, maintenance, or usage limits can still cause downtime. A continuously running service can use 744 of the 750 shared free instance hours in a 31-day month. The free database still expires after 30 days and has no managed backups; watch its 1 GB storage limit because the simulator keeps writing while the app is warm. If a payment method is on file, Render can charge for transfer or build usage over the included amounts. See [Render Free limits](https://render.com/docs/free) and [Cloudflare Cron Triggers](https://developers.cloudflare.com/workers/configuration/cron-triggers/).
 
 ## Live AI acceptance
 

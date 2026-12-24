@@ -26,6 +26,8 @@ Local match details update
     Production build and 111/111 guarded local tests passed.
 [x] MATCH-06: Default to 20 overs per side. Production build and 117/117 guarded
     local tests passed, including a full match through both 120-ball limits.
+[x] MATCH-07: Restore the five-over default. Full-match regressions cover both
+    the default and the explicit 20-over override. 121/121 guarded tests passed.
 
 Launch and submission
 [ ] RELEASE-02: Verify commentary, Ask, moderation and highlights with a real
@@ -42,6 +44,8 @@ Launch and submission
 [ ] RELEASE-06: Deploy one Express instance and PostgreSQL with HTTPS/WSS.
     The deployment and smoke checklist is ready; select and approve a host with
     a durable database. Verify account flows, score cadence, and reconnect there.
+[ ] RELEASE-06A: For free staging, configure and verify the optional external
+    health check. Worker tests passed locally; no hosted schedule is active.
 [ ] RELEASE-07: Test 50 clients on the public deployment, including end-to-end
     latency under one second and ordered, gap-free, duplicate-free replay.
     The probe is ready for an authorized HTTPS target and a measured clock bound.

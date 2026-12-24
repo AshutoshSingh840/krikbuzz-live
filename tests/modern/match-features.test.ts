@@ -105,43 +105,50 @@ test('award combines batting and bowling by player and resolves tied points cons
   assert.deepEqual(selectPlayerOfMatch(ledger.toReversed()), expected);
 });
 
-test('default 20-over match counts only legal balls, closes the last pick, and rolls over after both innings', async () => {
-  const { app, api } = await boot(await schema(), { maxOvers: undefined });
-  assert.equal((await api(matchPath)).json.matches[0].maxOvers, 20);
+for (const { overs, maxOvers, label } of [
+  { overs: 5, maxOvers: undefined, label: 'default five-over' },
+  { overs: 20, maxOvers: 20, label: 'explicit 20-over' },
+]) {
+  test(`${label} match counts only legal balls, closes the last pick, and rolls over after both innings`, async () => {
+    const { app, api } = await boot(await schema(), { maxOvers });
+    assert.equal((await api(matchPath)).json.matches[0].maxOvers, overs);
+    const legalLimit = overs * 6;
+    const lastOver = overs - 1;
 
-  await steps(app, Array(114).fill(O.one));
-  const beforeLastOver = (await api(matchPath)).json.matches[0];
-  assert.equal(beforeLastOver.score.overs, '19.0');
-  assert.deepEqual(beforeLastOver.prediction, { innings: 1, over: 19, open: true });
+    await steps(app, Array(legalLimit - 6).fill(O.one));
+    const beforeLastOver = (await api(matchPath)).json.matches[0];
+    assert.equal(beforeLastOver.score.overs, `${lastOver}.0`);
+    assert.deepEqual(beforeLastOver.prediction, { innings: 1, over: lastOver, open: true });
 
-  await steps(app, Array(5).fill(O.one));
-  const wide = await app.step(O.wide);
-  assert.equal(wide.delivery, '19.6wd');
-  assert.equal(wide.score.legal, 119);
-  assert.equal(wide.score.ended, false);
-  assert.equal(wide.prediction.open, false, 'no prediction for a 21st over');
+    await steps(app, Array(5).fill(O.one));
+    const wide = await app.step(O.wide);
+    assert.equal(wide.delivery, `${lastOver}.6wd`);
+    assert.equal(wide.score.legal, legalLimit - 1);
+    assert.equal(wide.score.ended, false);
+    assert.equal(wide.prediction.open, false, 'no prediction beyond the innings limit');
 
-  const firstEnd = await app.step(O.one);
-  assert.equal(firstEnd.delivery, '19.6');
-  assert.equal(firstEnd.score.overs, '20.0');
-  assert.equal(firstEnd.score.ended, true);
-  assert.deepEqual(firstEnd.prediction, { innings: 2, over: 0, open: true });
+    const firstEnd = await app.step(O.one);
+    assert.equal(firstEnd.delivery, `${lastOver}.6`);
+    assert.equal(firstEnd.score.overs, `${overs}.0`);
+    assert.equal(firstEnd.score.ended, true);
+    assert.deepEqual(firstEnd.prediction, { innings: 2, over: 0, open: true });
 
-  const startChase = await app.step(O.dot);
-  assert.equal(startChase.delivery, '0.1');
-  assert.equal(startChase.score.target, 122);
-  await steps(app, Array(118).fill(O.dot));
-  const chaseExtra = await app.step(O.noBall);
-  assert.equal(chaseExtra.score.legal, 119);
-  assert.equal(chaseExtra.result, null);
-  const finish = await app.step(O.dot);
-  assert.equal(finish.score.overs, '20.0');
-  assert.equal(finish.result, 'India won by 120 runs.');
+    const startChase = await app.step(O.dot);
+    assert.equal(startChase.delivery, '0.1');
+    assert.equal(startChase.score.target, legalLimit + 2);
+    await steps(app, Array(legalLimit - 2).fill(O.dot));
+    const chaseExtra = await app.step(O.noBall);
+    assert.equal(chaseExtra.score.legal, legalLimit - 1);
+    assert.equal(chaseExtra.result, null);
+    const finish = await app.step(O.dot);
+    assert.equal(finish.score.overs, `${overs}.0`);
+    assert.equal(finish.result, `India won by ${legalLimit} runs.`);
 
-  const card = (await api('/api/matches/demo/scorecard')).json;
-  assert.deepEqual(card.innings.map((i: { overs: string }) => i.overs), ['20.0', '20.0']);
-  const next = await app.step(O.dot);
-  assert.equal(next.innings, 3);
-  assert.equal(next.delivery, '0.1');
-  assert.equal(next.result, null);
-});
+    const card = (await api('/api/matches/demo/scorecard')).json;
+    assert.deepEqual(card.innings.map((i: { overs: string }) => i.overs), [`${overs}.0`, `${overs}.0`]);
+    const next = await app.step(O.dot);
+    assert.equal(next.innings, 3);
+    assert.equal(next.delivery, '0.1');
+    assert.equal(next.result, null);
+  });
+}

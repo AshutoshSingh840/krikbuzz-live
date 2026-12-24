@@ -117,7 +117,7 @@ export async function createApp(opts: AppOptions) {
   expressApp.all('/api/matches/:id/:endpoint', async (req, res) => {
     const { id, endpoint } = req.params;
     if (id !== 'demo') fail(404, 'Match not found.');
-    if (!['balls', 'chat', 'leaderboard', 'ask', 'predictions', 'simulate'].includes(endpoint)) fail(404, 'Not found.');
+    if (!['balls', 'scorecard', 'chat', 'leaderboard', 'ask', 'predictions', 'simulate'].includes(endpoint)) fail(404, 'Not found.');
     const method = req.method;
     if (method === 'GET' && endpoint === 'balls') {
       const since = req.query.since === undefined ? null : integer(req.query.since);
@@ -126,6 +126,7 @@ export async function createApp(opts: AppOptions) {
       const balls = since === null ? await store.tail(limit) : await store.replay(since, limit ?? 200);
       res.json({ balls, lastSeq: balls.at(-1)?.seq ?? since ?? 0 }); return;
     }
+    if (method === 'GET' && endpoint === 'scorecard') { res.json(await store.scorecard()); return; }
     if (method === 'GET' && endpoint === 'leaderboard') { res.json({ leaderboard: await store.leaderboard() }); return; }
     if (method === 'GET' && endpoint === 'chat') { res.json({ messages: await store.getChat() }); return; }
     if (method === 'POST' && endpoint === 'ask') {

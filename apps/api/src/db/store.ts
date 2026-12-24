@@ -2,6 +2,7 @@ import type pg from 'pg';
 import { bucketFor, buckets, deliver, initial, overs, rate, roll, teamFor, teams, type Outcome, type State } from '../cricket.js';
 import { lines, type Intent } from '../ai.js';
 import { fail } from '../http.js';
+import { inningsCard, type ScoredDelivery } from '../scorecard.js';
 import { findMigrationsDir, migrate } from './migrate.js';
 import { createPool, queryable, transaction, type Queryable, type TxOptions } from './pool.js';
 
@@ -72,6 +73,17 @@ export async function openStore(connectionString: string, maxOvers: number, opti
       seq: await high(q), score: await score(q, s), prediction: window(s),
       previous: previous ? await score(q, previous) : null, result: await result(q, s), highlights,
     };
+  });
+
+  // Read the cursor, innings and ledger from the same committed snapshot. The
+  // rolling demo exposes only the two innings in the current match round.
+  const scorecard = () => read(async q => {
+    const seq = await high(q);
+    const s = await latest(q);
+    const first = round(s.innings) * 2 - 1;
+    const innings = await q.all<{ id: number; state: State }>('SELECT id, state FROM innings WHERE id BETWEEN $1 AND $2 ORDER BY id', first, s.innings);
+    const balls = await q.all<{ innings: number; payload: ScoredDelivery }>('SELECT innings, payload FROM deliveries WHERE innings BETWEEN $1 AND $2 ORDER BY seq', first, s.innings);
+    return { seq, innings: innings.map(({ id, state }) => inningsCard(state, balls.filter(ball => ball.innings === id).map(ball => ball.payload))) };
   });
 
   const replay = async (since: number, limit?: number) =>
@@ -198,7 +210,7 @@ export async function openStore(connectionString: string, maxOvers: number, opti
   let closing: Promise<void> | undefined;
   return {
     pool, tx, run: db.run, one: db.one, all: db.all,
-    high: () => high(), replay, tail, snapshot, step, leaderboard, predict, reserveChat, getChat, addChat, answer,
+    high: () => high(), replay, tail, snapshot, scorecard, step, leaderboard, predict, reserveChat, getChat, addChat, answer,
     innings: (id: number) => inningsState(db, id),
     summaryCandidates: (s: State) => read(q => candidatesFor(q, s)),
     currentInnings: async () => (await latest(db)).innings,

@@ -31,6 +31,12 @@ The latency numbers are loopback harness measurements from just before a test-tr
 
 Rendered mobile (320px) and desktop screenshots were inspected separately. No horizontal overflow was observed at 320px. The desktop retains the scoreboard/prediction column beside the tabbed feed. Independent final source review found no blockers. The reviewer used the default Bun-backed shell for no-emit typechecks, not a separate Node 24 runtime test; the actual Node 24 build and acceptance evidence is recorded above.
 
+## Local scoreboard update
+
+Before the scoreboard commit, the scoreboard and local CI workflow changes were verified together on Node.js 24.19.0 in an isolated macOS checkout. The production build and CI-mode `npm run test:local` passed: **92 tests, 13 suites, no failures or skips**. The guarded runner used disposable loopback PostgreSQL. The scorecard tests covered extras, batting and bowling figures, persistence across restarts, deliveries outside the feed window, and round rollover. The browser test exercised keyboard disclosure, retry, innings switching, chase and result updates, and layout at 320px and desktop widths. Both views were also rendered in Google Chrome and inspected.
+
+This validates the local test command used by the revised workflow. No hosted Actions run or Docker image build was performed for these changes.
+
 ## Remaining release checks
 
 Docker execution was not part of the local verification. The GitHub Actions workflow includes a Docker build step; check the workflow for the release commit separately. Public HTTPS/WSS, a real AI provider, physical microphone, real push delivery and hosted load/offline acceptance remain unverified. Screen-reader and competition submission are deferred by request. See [TASKS.txt](../TASKS.txt).

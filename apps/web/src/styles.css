@@ -263,7 +263,6 @@ button, input, select { font: inherit; color: inherit; }
 .strike { color: var(--green); font-weight: 800; margin-left: 2px; }
 .bt-fig { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .bt-fig small { color: rgba(247, 243, 236, 0.55); }
-.sb-vs { font-size: 0.85rem; color: rgba(247, 243, 236, 0.6); }
 .sb-result { font-family: var(--font-display); font-size: 1.2rem; font-weight: 600; padding: 10px 12px; border-radius: var(--radius-sm); background: var(--green); color: var(--ink); }
 .sb-wait { font-family: var(--font-display); font-size: 1.4rem; }
 .scoreboard .empty { color: rgba(247, 243, 236, 0.75); padding: 8px 0; }
@@ -276,6 +275,7 @@ button, input, select { font: inherit; color: inherit; }
 }
 .over-strip[hidden] { display: none; }
 .os-label, .os-runs { font-size: 0.72rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.1em; color: rgba(247, 243, 236, 0.6); white-space: nowrap; }
+.os-label small { display: block; font-size: 0.62rem; letter-spacing: 0.06em; }
 .os-chips { display: flex; gap: 6px; flex: 1; overflow-x: auto; scrollbar-width: none; }
 
 .chip {
@@ -288,6 +288,66 @@ button, input, select { font: inherit; color: inherit; }
 .chip[data-tone="six"] { background: var(--green); color: var(--ink); }
 .chip[data-tone="wicket"] { background: var(--red); color: #fff; }
 .chip[data-tone="extra"] { background: transparent; border: 1.5px dashed rgba(247, 243, 236, 0.35); font-size: 0.74rem; }
+
+.sb-status[data-status="offline"], .sb-status[data-status="connecting"] { background: rgba(247, 243, 236, 0.16); color: var(--paper); }
+.sb-other {
+  display: flex; align-items: baseline; justify-content: space-between; gap: 10px;
+  margin-top: -4px; font-size: 0.9rem; color: rgba(247, 243, 236, 0.75);
+}
+.tl-team { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tl-team b { font: 800 1.05rem/1 var(--font-num); font-stretch: condensed; letter-spacing: 0.02em; color: var(--paper); }
+.tl-name { font-family: var(--font-display); }
+.tl-fig { flex: none; font-family: var(--font-num); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tl-fig b { font-size: 1.15rem; color: var(--paper); }
+.tl-fig[data-pending] b { font: 700 0.68rem/1 var(--font-body); text-transform: uppercase; letter-spacing: 0.12em; color: rgba(247, 243, 236, 0.6); }
+.tl-fig small { color: rgba(247, 243, 236, 0.55); }
+.sb-crease { display: grid; gap: 4px; background: rgba(247, 243, 236, 0.06); border-radius: var(--radius-sm); padding: 8px 12px; }
+.sb-crease .sb-batters { background: none; padding: 0; border-radius: 0; }
+.sb-bowler { display: flex; justify-content: space-between; gap: 12px; font-size: 0.85rem; border-top: 1px solid rgba(247, 243, 236, 0.1); padding-top: 4px; }
+.sb-bowler span { font-size: 0.66rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.12em; color: rgba(247, 243, 236, 0.55); align-self: center; }
+
+/* Full scorecard */
+.scorecard { border-top: 1px solid rgba(247, 243, 236, 0.12); }
+.scorecard > summary {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  min-height: 48px; padding: 0 18px; cursor: pointer; list-style: none;
+}
+.scorecard > summary::-webkit-details-marker { display: none; }
+.scorecard > summary::after {
+  content: ""; width: 8px; height: 8px; flex: none; border: solid var(--green);
+  border-width: 0 2px 2px 0; transform: translateY(-2px) rotate(45deg);
+}
+.scorecard[open] > summary::after { transform: translateY(2px) rotate(225deg); }
+.scorecard > summary:focus-visible { outline-offset: -3px; }
+.sc-title { font-size: 0.74rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.12em; color: var(--paper); }
+.sc-body { display: grid; gap: 12px; padding: 0 18px 16px; min-width: 0; }
+.sc-note { font-size: 0.88rem; color: rgba(247, 243, 236, 0.75); }
+.sc-retry { min-height: 32px; padding: 0 4px; border: 0; background: none; color: var(--green); font-weight: 700; text-decoration: underline; cursor: pointer; }
+.seg.sc-pick { background: rgba(247, 243, 236, 0.08); }
+.seg.sc-pick button { color: rgba(247, 243, 236, 0.7); font-size: 0.82rem; }
+.seg.sc-pick button b { font-family: var(--font-num); font-stretch: condensed; }
+.seg.sc-pick button[aria-pressed="true"] { background: var(--paper); color: var(--ink); }
+.sc-innings { display: grid; gap: 10px; min-width: 0; }
+.sc-inn-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; font-family: var(--font-display); font-size: 1.1rem; font-weight: 600; }
+.sc-total { font: 800 1.2rem/1 var(--font-num); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.sc-total small, .sc-facts small { font-size: 0.78rem; font-weight: 600; color: rgba(247, 243, 236, 0.55); }
+.sc-scroll { overflow-x: auto; min-width: 0; }
+.sc-table { width: 100%; border-collapse: collapse; font-size: 0.82rem; font-variant-numeric: tabular-nums; }
+.sc-table th, .sc-table td { padding: 6px 0 6px 6px; text-align: right; border-bottom: 1px solid rgba(247, 243, 236, 0.08); }
+.sc-table th:first-child { padding-left: 0; text-align: left; width: 100%; }
+.sc-table thead th { font-size: 0.64rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.08em; color: rgba(247, 243, 236, 0.55); }
+.sc-table abbr { text-decoration: none; }
+.sc-table td { font-family: var(--font-num); white-space: nowrap; }
+.sc-table tbody th { font-weight: 600; }
+.sc-name { display: block; overflow-wrap: anywhere; }
+.sc-status { display: block; font-size: 0.7rem; font-weight: 600; color: rgba(247, 243, 236, 0.5); }
+.sc-table tr[data-status="not-out"] .sc-status { color: var(--green); }
+.sc-table td.sc-none { text-align: left; padding-left: 0; font-family: var(--font-body); color: rgba(247, 243, 236, 0.6); white-space: normal; }
+.sc-facts { display: grid; gap: 6px; font-size: 0.85rem; }
+.sc-facts > div { display: grid; grid-template-columns: minmax(0, 7.5em) minmax(0, 1fr); gap: 10px; }
+.sc-facts dt { font-size: 0.66rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.1em; color: rgba(247, 243, 236, 0.55); padding-top: 2px; }
+.sc-facts dd { min-width: 0; overflow-wrap: anywhere; }
+.sc-fow { display: flex; flex-wrap: wrap; gap: 2px 10px; }
 
 /* Cards */
 .card, .panel { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; box-shadow: var(--shadow); }
@@ -497,12 +557,15 @@ button, input, select { font: inherit; color: inherit; }
 @media (min-width: 560px) {
   .sb-body { padding: 22px 24px 16px; }
   .over-strip { padding: 12px 24px 16px; }
+  .scorecard > summary { padding: 0 24px; }
+  .sc-body { padding: 0 24px 18px; }
   .sb-code { font-size: 2.6rem; }
 }
 
 @media (min-width: 960px) {
   .layout { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 24px; padding-top: 20px; }
   .col-main { position: sticky; top: 76px; }
+  .col-main:has(.scorecard[open]) { position: static; }
   .tabs { top: 64px; }
 }
 

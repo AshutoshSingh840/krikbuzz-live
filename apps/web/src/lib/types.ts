@@ -78,3 +78,24 @@ export type LiveMessage =
   | { type: 'leaderboard' }
   | ({ type: 'summary' } & Summary)
   | { type: 'ready'; seq: number };
+
+export type ScorecardBatter = { name: string; runs: number; balls: number; fours: number; sixes: number; status: 'out' | 'not-out' };
+export type ScorecardBowler = { name: string; overs: string; maidens: number; runs: number; wickets: number; economy: number | null };
+export type FallOfWicket = { wicket: number; runs: number; batter: string; delivery: string };
+
+export type InningsCard = {
+  innings: number;
+  team: string;
+  runs: number;
+  wickets: number;
+  overs: string;
+  ended: boolean;
+  batting: ScorecardBatter[];
+  bowling: ScorecardBowler[];
+  extras: { total: number; wides: number; noBalls: number };
+  fallOfWickets: FallOfWicket[];
+  yetToBat: string[];
+  partnership: { runs: number; balls: number } | null;
+};
+
+export type ScorecardResponse = { seq: number; innings: InningsCard[] };

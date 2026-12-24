@@ -1,6 +1,6 @@
 # Krikbuzz Live
 
-A mobile-first India–Australia cricket match centre. Watch the simulated match, predict the next over, chat, and ask questions about the stored scorecard.
+A mobile-first India–Australia cricket match centre. Follow the simulated match ball by ball, open **Full scorecard** for both innings as they are played, predict the next over, chat, and ask questions about the stored scorecard.
 
 ## Run locally
 
@@ -45,6 +45,7 @@ JSON write requests use `Content-Type: application/json`. Signed-in routes use `
 | --- | --- |
 | `GET /api/health`, `GET /api/matches` | Readiness and current score snapshot |
 | `POST /api/auth/signup`, `/login`, `/logout` | Signup (`email`, `password`, `name`), login and session revocation |
+| `GET M/scorecard` | Current match round: batting, bowling, extras, partnership and fall of wickets |
 | `GET M/balls?since=0&limit=100` | Ordered deliveries after the given sequence; omit `since` for the most recent balls |
 | `POST M/predictions`, `GET M/leaderboard` | Save a pick (`innings`, zero-based `over`, `bucket`) and read settled points |
 | `GET M/chat`, `POST M/chat` | Read recent messages or send moderated `text` |

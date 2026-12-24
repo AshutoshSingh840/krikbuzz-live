@@ -9,6 +9,11 @@ Local rewrite
 [x] STACK-05: Independent final source review found no blockers; evidence in
     test-run/RESULTS.md. Docker and hosted/provider gates remain open.
 
+Local scoreboard update
+[x] SCORECARD-01: Live scoreboard plus an expandable scorecard for both innings.
+[x] SCORECARD-02: Production build and 92/92 local tests, including Chromium at
+    320px and desktop widths. The scoreboard has not been published.
+
 Launch and submission
 [ ] RELEASE-02: Verify commentary, Ask, moderation and highlights with a real
     AI provider. Local tests use rules and mocks only.

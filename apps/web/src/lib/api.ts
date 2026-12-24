@@ -28,6 +28,7 @@ export const ROUTES = {
     const qs = q.toString();
     return `${match(id, 'balls')}${qs ? `?${qs}` : ''}`;
   },
+  scorecard: (id: string) => match(id, 'scorecard'),
   chat: (id: string) => match(id, 'chat'),
   leaderboard: (id: string) => match(id, 'leaderboard'),
   predictions: (id: string) => match(id, 'predictions'),

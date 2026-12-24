@@ -136,6 +136,47 @@ describe('React browser flows', { skip }, () => {
     await p.click('#tab-board'); await noOverflow(p);
   }));
 
+  test('320px: full scorecard opens from the keyboard and follows both innings live', { timeout: 30_000 }, () => scenario(async (p, _ctx, { app, base }) => {
+    let requests = 0;
+    p.on('request', request => { if (new URL(request.url()).pathname.endsWith('/scorecard')) requests++; });
+    await steps(app, [O.four, O.wide, O.wicket, O.six]);
+    await p.goto(base); await live(p);
+    assert.equal(requests, 0, 'the collapsed card does not fetch its details');
+    const card = p.locator('#scorecard');
+    const toggle = card.locator('summary');
+    await p.route('**/api/matches/demo/scorecard', route => route.fulfill({ status: 503, json: { error: 'Scorecard temporarily unavailable.' } }), { times: 1 });
+    await toggle.focus(); await p.keyboard.press('Enter');
+    await card.getByRole('button', { name: 'Retry' }).click();
+    const india = card.getByRole('table', { name: 'India batting' });
+    await india.locator('tr[data-status=out]').filter({ hasText: 'Smriti Mandhana' }).waitFor();
+    await card.getByRole('table', { name: 'Australia bowling' }).getByRole('row', { name: /Darcie Brown/ }).waitFor();
+    await card.getByText('Fall of wickets', { exact: true }).waitFor();
+    await noOverflow(p);
+    await steps(app, [O.dot, O.dot, O.dot]);
+    await text(p, '.sb-status', 'Innings break');
+    await text(p, '.os-label', 'Complete');
+    assert.equal(await p.locator('.sb-crease').count(), 0);
+    await app.step(O.six);
+    await text(p, '.sb-other', '11/1');
+    await text(p, '.sb-chase', 'Need 6 from 5 balls');
+    const australia = card.getByRole('table', { name: 'Australia batting' });
+    await australia.getByRole('row', { name: /Alyssa Healy/ }).waitFor();
+    const innings = card.getByRole('group', { name: 'Innings' });
+    await innings.getByRole('button', { name: /IND/ }).click();
+    await india.locator('tr[data-status=out]').filter({ hasText: 'Smriti Mandhana' }).waitFor();
+    await noOverflow(p);
+    await p.setViewportSize({ width: 1360, height: 900 });
+    await innings.getByRole('button', { name: /AUS/ }).click();
+    await australia.getByRole('row', { name: /Alyssa Healy/ }).waitFor();
+    await noOverflow(p);
+    await steps(app, [O.dot, O.dot, O.dot, O.dot, O.dot]);
+    await text(p, '.sb-result', 'India won by 5 runs.');
+    await app.step(O.one);
+    await text(p, '.sb-kicker', 'Innings 1');
+    await india.locator('tr[data-status=not-out]').filter({ hasText: 'Smriti Mandhana' }).waitFor();
+    await innings.waitFor({ state: 'hidden' });
+  }));
+
   test('service worker reloads a saved scoreboard offline and reconnects without duplicate deliveries', { timeout: 60_000 }, () => scenario(async (p, ctx, { app, base }) => {
     await p.goto(base); await live(p);
     await app.step(O.four);

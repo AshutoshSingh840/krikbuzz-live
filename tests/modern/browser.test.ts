@@ -59,13 +59,21 @@ async function checkHeaderActions(p: Page, alerts: boolean, widths: number[]) {
     assert.ok(auth && theme, `both main header actions visible at ${width}px`);
     assert.equal(Boolean(push), alerts);
     assert.equal(theme.width, 44, 'theme target is square');
+    if (push) assert.equal(push.width, 44, 'alert target is square');
+    const gap = width <= 470 ? 2 : 6;
     for (const [left, right] of push ? [[push, theme], [theme, auth]] : [[theme, auth]]) {
       assert.equal(left.height, 44);
       assert.equal(right.height, 44);
       assert.ok(Math.abs(left.y - right.y) < 0.5, `controls share one centreline at ${width}px`);
-      assert.ok(Math.abs(right.x - (left.x + left.width) - 8) < 0.5, `consistent gap at ${width}px`);
+      assert.ok(Math.abs(right.x - (left.x + left.width) - gap) < 0.5, `consistent gap at ${width}px`);
     }
-    assert.ok(auth.x + auth.width <= width - 16, `actions respect the header inset at ${width}px`);
+    const inset = width <= 470 ? 12 : 16;
+    const identity = await p.locator('.mh-identity').boundingBox();
+    assert.ok(identity && identity.x + identity.width < (push ?? theme).x, `identity and actions do not overlap at ${width}px`);
+    assert.ok(auth.x + auth.width <= width - inset, `actions respect the header inset at ${width}px`);
+    const header = await p.locator('.masthead').boundingBox();
+    const tabOffset = await p.locator('.tabs').evaluate(el => parseFloat(getComputedStyle(el).top));
+    assert.equal(tabOffset, header?.height, `sticky tabs sit below the header at ${width}px`);
     await noOverflow(p);
   }
 }
@@ -84,6 +92,7 @@ describe('React browser flows', { skip }, () => {
     await checkHeaderActions(p, false, [1440, 601, 600, 320]);
     const light = await canvasColor(p);
     assert.equal(light, 'rgb(247, 243, 236)');
+    assert.equal(await backgroundColor(p, '.masthead'), 'rgb(255, 253, 249)', 'Chalk masthead');
     const resolution = () => p.locator('html').getAttribute('data-theme');
     assert.equal(await resolution(), null);
     await p.emulateMedia({ colorScheme: 'dark' });
@@ -92,9 +101,8 @@ describe('React browser flows', { skip }, () => {
     assert.equal(dark, 'rgb(14, 21, 37)', 'Midnight Navy page');
     assert.equal(await backgroundColor(p, '.fixture'), 'rgb(26, 37, 57)', 'Midnight Navy card');
     assert.equal(await backgroundColor(p, '#tablist'), 'rgb(39, 53, 75)', 'Midnight Navy raised surface');
-    for (const surface of ['.masthead', '#scoreboard']) {
-      assert.equal(await backgroundColor(p, surface), 'rgb(22, 24, 27)', `${surface} stays charcoal`);
-    }
+    assert.equal(await backgroundColor(p, '.masthead'), 'rgb(26, 37, 57)', 'Midnight Navy masthead');
+    assert.equal(await backgroundColor(p, '#scoreboard'), 'rgb(22, 24, 27)', 'scoreboard stays charcoal');
     await noOverflow(p);
 
     const second = await ctx.newPage();
@@ -254,7 +262,25 @@ describe('React browser flows', { skip }, () => {
   }));
 
   test('keyboard dialog, tabs, local profile photo and failed sign-out recovery', { timeout: 60_000 }, () => scenario(async (p, _ctx, { base }) => {
-    await p.route('**/api/push/key', route => route.fulfill({ json: { publicKey: 'test-key' } }));
+    await p.route("**/api/push/key", route => route.fulfill({ json: { publicKey: "test-key" } }));
+    await p.route("**/api/push/subscribe", route => route.fulfill({ json: { ok: true } }));
+    await p.route("**/api/push/unsubscribe", route => route.fulfill({ json: { ok: true } }));
+    // Run this script as browser-side JS without the Node test transpiler rewriting it.
+    await p.addInitScript(`(() => {
+      let subscription = null;
+      Object.defineProperty(Notification, "permission", { get: () => "granted" });
+      Notification.requestPermission = async () => "granted";
+      const registration = { pushManager: {
+        getSubscription: async () => subscription,
+        subscribe: async () => (subscription = {
+          endpoint: location.origin + "/mock-push",
+          toJSON() { return { endpoint: this.endpoint }; },
+          async unsubscribe() { subscription = null; return true; },
+        }),
+      } };
+      Object.defineProperty(navigator.serviceWorker, "ready", { get: () => Promise.resolve(registration) });
+      Object.defineProperty(navigator.serviceWorker, "getRegistration", { value: async () => registration });
+    })()`);
     await p.emulateMedia({ colorScheme: 'light' });
     await p.goto(base); await live(p);
     await themeToggle(p).click();
@@ -263,14 +289,24 @@ describe('React browser flows', { skip }, () => {
     assert.equal(await p.locator('#auth-email').evaluate(el => el === document.activeElement), true);
     await p.keyboard.press('Escape');
     assert.equal(await p.locator('#auth-btn').evaluate(el => el === document.activeElement), true);
-    await account(p, 'keyboard@fan.test', 'test-fan-password', 'Keyboard Fan');
-    await text(p, '#profile-label', 'Keyboard Fan');
+    await account(p, 'keyboard@fan.test', 'test-fan-password', 'QA Fan');
+    await text(p, '#profile-label', 'QA Fan');
     await p.locator('#push-btn').waitFor();
-    await checkHeaderActions(p, true, [1440, 721, 720, 601, 600, 320]);
-    await p.setViewportSize({ width: 601, height: 740 });
-    assert.equal(await p.locator('#profile-label').evaluate(el => el.scrollWidth <= el.clientWidth), true, 'alerts leave room for the account name at 601px');
-    await p.setViewportSize({ width: 320, height: 740 });
+    const alerts = p.getByRole('button', { name: 'Wicket alerts', exact: true });
+    assert.equal(await alerts.getAttribute('aria-pressed'), 'false');
+    await checkHeaderActions(p, true, [1440, 600, 471, 470, 390, 320]);
+    const profileFits = () => p.locator('#profile-label').evaluate(el => el.scrollWidth <= el.clientWidth);
+    assert.ok(await profileFits(), 'a short name fits with alerts off at 320px');
     assert.equal(await p.locator('#auth-btn').evaluate(el => el === document.activeElement), true);
+    await alerts.focus();
+    await p.keyboard.press('Space');
+    await p.locator('#push-btn[aria-pressed=true]:enabled').waitFor().catch(async error => {
+      throw new Error(`Alert enable failed: ${await p.locator('#banner').textContent()}`, { cause: error });
+    });
+    await checkHeaderActions(p, true, [1440, 471, 470, 320]);
+    assert.ok(await profileFits(), 'a short name fits with alerts on at 320px');
+    await alerts.click();
+    await p.locator('#push-btn[aria-pressed=false]:enabled').waitFor();
     await p.locator('#tab-feed').focus(); await p.keyboard.press('ArrowRight');
     assert.equal(await p.locator('#tab-chat').getAttribute('aria-selected'), 'true');
     await p.keyboard.press('End');
@@ -292,7 +328,7 @@ describe('React browser flows', { skip }, () => {
     assert.equal(await p.locator('#profile-choose').evaluate(el => el === document.activeElement), true);
     await p.route('**/api/auth/logout', route => route.fulfill({ status: 503, json: { error: 'Could not sign out. Try again.' } }));
     await p.click('#sign-out'); await text(p, '#sign-out-error', 'Could not sign out');
-    await text(p, '#profile-label', 'Keyboard Fan');
+    await text(p, '#profile-label', 'QA Fan');
     await p.unroute('**/api/auth/logout'); await p.click('#sign-out');
     await text(p, '#auth-confirmation', 'signed out');
     assert.equal(await p.locator('#auth-btn').evaluate(el => el === document.activeElement), true);

@@ -41,7 +41,7 @@ The demo defaults to **5 overs per side**, with a delivery every 2.6 seconds. An
 
 - **Match length:** Set `MAX_OVERS` to override the default (1–50). The database records the format when it is initialized. To keep using a 20-over database, set `MAX_OVERS=20`. Use a fresh database to change formats; do not reset or relabel an existing database.
 - **Accounts:** Public signup creates a fan and signs them in immediately. Email is an unverified login identifier. Set both `ADMIN_EMAIL` and `ADMIN_PASSWORD` privately to bootstrap an admin. Only an admin can trigger manual deliveries.
-- **AI:** Configure all of `LLM_BASE_URL`, `LLM_MODEL` and `LLM_API_KEY` for an OpenAI-compatible endpoint. Without them, the site uses rules-based commentary, highlights, Ask intent matching and a limited local chat filter. With a provider, chat and questions can be sent for moderation and classification. Account credentials are not sent.
+- **AI:** Defaults to `LLM_MODE=off`. In `capped` mode the server boots disarmed; a private, quota-checked Workers AI Granite window is required before it can send inference. Official scores and local Ask remain available even if inference is off. Required chat moderation fails closed; only chat text, not the account name or credentials, goes to the provider. See the [judging AI runbook](docs/judging-ai.md).
 - **Wicket alerts:** Generate a VAPID pair with `npm exec -- web-push generate-vapid-keys`, then configure `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, and `VAPID_SUBJECT` on the API. Keep the private key out of Git and use HTTPS outside localhost.
 
 ## API and WebSocket

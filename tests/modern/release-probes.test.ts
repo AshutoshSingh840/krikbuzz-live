@@ -8,8 +8,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { WebSocketServer } from 'ws';
-import { provider } from '../../apps/api/src/ai.js';
-import { probeProvider } from '../../test-run/provider-probe.js';
+import { probeAdapter, probeProvider } from '../../test-run/provider-probe.js';
 import { probeRealtime } from '../../test-run/realtime-probe.js';
 import { kindOf, startApp } from './helpers.js';
 
@@ -99,9 +98,9 @@ test('provider release probe uses six fixed requests through the configured HTTP
     server.listen(0, '127.0.0.1');
     await once(server, 'listening');
     const env = { LLM_BASE_URL: `http://127.0.0.1:${(server.address() as AddressInfo).port}/v1`, LLM_MODEL: 'mock-model', LLM_API_KEY: 'mock' };
-    await probeProvider(provider(env));
+    await probeProvider(probeAdapter(env));
     assert.deepEqual(calls, ['commentary', 'intent', 'intent', 'moderation', 'moderation', 'highlights']);
     explicitRefusal = false;
-    await assert.rejects(probeProvider(provider(env)), /explicitly refuse/);
+    await assert.rejects(probeProvider(probeAdapter(env)), /explicitly refuse/);
   } finally { await new Promise<void>(resolve => server.close(() => resolve())); }
 });

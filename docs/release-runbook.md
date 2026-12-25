@@ -13,11 +13,11 @@ CI also runs `docker build -t krikbuzz-live:ci .` then `bash test-run/docker-smo
 3. If using Vercel for the React frontend, build it with Vite using `VITE_API_ORIGIN` set to the public HTTPS URL of the long-running API. Deploy `apps/web/dist`. On Express set `PUBLIC_ORIGIN` to the Vercel site's exact HTTPS origin for API CORS and WebSocket validation. Keep the simulator on the backend host. Do not copy server secrets into `VITE_*` settings.
 4. Configure admin, AI and wicket alerts via private environment variables where enabled. Verify real moderation in staging before public use. Rules-only mode does not establish real moderation coverage.
 5. After deployment, verify `/api/health` and direct browser load at 320px and desktop. In two independent browser profiles, use synthetic staging accounts to cover signup, login, role restrictions (fan cannot simulate), predictions and settlement, chat, grounded Ask, logout, and ordered recovery after disconnect. Verify the simulator advances at the configured cadence and only one instance is running. Avoid public test posts or account changes without approval.
-6. Check hosted offline reload, real VAPID delivery and physical dictation where required. Screen-reader walkthrough and final submission are deferred at the user's request.
+6. Check hosted offline reload, real VAPID delivery and physical dictation where required. Record device results against the exact hosted revision before marking them verified.
 
 ## Optional free Render staging health check
 
-After the fresh Render Free app and database are deployed and `/api/health` responds with `{"status":"ok"}`, you can deploy the [scheduled Worker](../deploy/render-keepalive/worker.ts) on Cloudflare Workers Free. It makes one uncached, read-only HTTPS request directly to Render every 10 minutes, even when the site has no visitors. It has no public route and takes no credentials. Run from the repository root with Wrangler authenticated to your Cloudflare account and `RENDER_ORIGIN` set to the actual `https://…onrender.com` staging origin:
+Keep scheduling off unless eligibility, the required uptime period, the database expiry and the combined free hours for every shared service have been resolved and separately approved. After those checks and a healthy deploy, an operator can deploy the [scheduled Worker](../deploy/render-keepalive/worker.ts) on Cloudflare Workers Free. It makes one uncached, read-only HTTPS request directly to Render every 10 minutes, even when the site has no visitors. It has no public route and takes no credentials. Run from the repository root with Wrangler authenticated to your Cloudflare account and `RENDER_ORIGIN` set to the actual `https://…onrender.com` staging origin:
 
 ```sh
 npx wrangler@4 deploy --config deploy/render-keepalive/wrangler.toml --var "RENDER_ORIGIN:$RENDER_ORIGIN"
@@ -27,9 +27,7 @@ Check that Cron Events show a successful scheduled execution. To stop recurring 
 
 ## Live AI acceptance
 
-With provider authorization and `LLM_BASE_URL`, `LLM_MODEL` and `LLM_API_KEY` injected privately, run `node --import tsx test-run/provider-probe.ts --authorized-provider`. It sends at most six fixed synthetic requests via the production adapter to the approved HTTPS endpoint. It checks selection of factual commentary, Ask intent and explicit refusal, allow/block moderation and selection of three distinct supplied highlights. The probe does not read the database, log credentials or post chat. Do not paste keys into a shell command, issue, or chat.
-
-Then confirm integration on an approved staging instance: look for `commentarySource: 'ai'` and an AI `summary` with three distinct highlights; compare Ask answers against the match ledger, including a rephrased run-rate question and an unsupported historical question. From a synthetic fan account confirm benign chat posts and a model-moderated targeted insult returns 422 without being stored. Record the provider/model, date and outcomes without any credentials or real chat transcripts. The adapter probe alone does not close RELEASE-02.
+Follow the [AI judging runbook](judging-ai.md). The guarded local suite uses only loopback mocks. The optional `test-run/provider-probe.ts` diagnostic sends six synthetic requests if separately authorized and is **not** the capped application or a substitute for its acceptance. Use the bounded release rehearsal chosen for the provider instead of chaining diagnostics under one approval. Before considering public AI, verify actual charging, response conformance and latency for the pinned model; then verify the app on an approved synthetic deployment and compare provider usage with the app ledger. Keep inference off if any quota, privacy or staging gate is unresolved.
 
 ## Hosted 50-client acceptance
 

@@ -30,27 +30,24 @@ Local match details update
     the default and the explicit 20-over override. 121/121 guarded tests passed.
 
 Launch and submission
-[ ] RELEASE-02: Verify commentary, Ask, moderation and highlights with a real
-    AI provider. The synthetic adapter probe and staging checklist are ready;
-    real provider authorization, private configuration and staging are pending.
-[ ] RELEASE-03: Real screen-reader walkthrough. Deferred by request.
-[x] RELEASE-04: Reviewed the initial public files and history for credential
-    disclosure before publishing; pattern checks were not an exhaustive audit.
-[ ] RELEASE-05: Initial migration 77fa713 is public and signed-out access was
-    verified. GitHub Actions failed the PostgreSQL guard because the service
-    reported a Docker bridge address. CI now uses the loopback test runner
-    locally and includes a Docker startup smoke. A green hosted run, including
-    the image build and startup smoke, is still open.
-[ ] RELEASE-06: Deploy one Express instance and PostgreSQL with HTTPS/WSS.
-    The deployment and smoke checklist is ready; select and approve a host with
-    a durable database. Verify account flows, score cadence, and reconnect there.
-[ ] RELEASE-06A: For free staging, configure and verify the optional external
-    health check. Worker tests passed locally; no hosted schedule is active.
-[ ] RELEASE-07: Test 50 clients on the public deployment, including end-to-end
-    latency under one second and ordered, gap-free, duplicate-free replay.
-    The probe is ready for an authorized HTTPS target and a measured clock bound.
-[ ] RELEASE-08: Submit the verified GitHub link. Deferred by request.
-    Deadline: 27 December 2026, 11:59 PM IST. The submitted link locks.
+[x] RELEASE-01: Local candidate: durable, one-boot PostgreSQL AI cap, rules-only
+    default, private operator tool, and zero-inference top-scorer Ask.
+[ ] RELEASE-02: Earlier synthetic Groq run passed on the prior backend. Final
+    Granite candidate has offline coverage, not a live provider or hosted AI pass.
+    Measured free quota, approved data handling and live acceptance are required.
+[ ] RELEASE-03: Hosted screen reader, physical microphone, wicket alerts and
+    offline reload. Use test-run/device-checklist.md.
+[x] RELEASE-04: Initial public files/history were reviewed and pattern-scanned.
+[ ] RELEASE-05: Final candidate needs hosted CI/Docker and disposition of the
+    historical Docker fixture findings. Earlier green CI is not for this revision.
+[ ] RELEASE-06: Existing free staging passed basic smoke on earlier source. The
+    final candidate is unpublished and not deployed. Resolve DB expiry before the
+    public uptime requirement ends on 31 January 2027.
+[ ] RELEASE-06A: Optional keepalive stays off pending eligibility and shared hours.
+[ ] RELEASE-07: Verify 50 hosted clients with <1 s end-to-end latency and ordered
+    replay, on an authorized target with a measured clock uncertainty bound.
+[ ] RELEASE-08: Portal has not been submitted. Fields and copy: docs/submission.md.
+    Deadline: 27 December 2026, 11:59 PM IST. Links lock after submission.
 
 Optional and deferred
 [ ] G1: Multi-instance fan-out is out of scope; run one simulator and API replica.

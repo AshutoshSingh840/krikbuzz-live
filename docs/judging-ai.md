@@ -1,0 +1,33 @@
+# Capped AI judging window
+
+**Default: off.** The API runs a five-over match without external inference. In a separately authorized test or judging window, the same app can use Cloudflare Workers AI Granite (`@cf/ibm-granite/granite-4.0-h-micro`) to choose factual commentary, route Ask, moderate chat text, and optionally select highlights. Those capabilities are tested locally with mocks; the cap is not a billing control or evidence of available provider quota.
+
+## Preconditions for enabling it
+
+- Use one API/simulator process and a dedicated Workers Free account with no paid overage and no competing inference traffic. Confirm the provider's reset boundary, active rate and charge rules, and **measure** remaining neurons. If you cannot measure remaining allowance or bound the charge of every request, keep AI off. A published daily limit and a CLI attestation are not measurements.
+- Verify the per-call neuron bound for this endpoint and model, including serialized prompts, provider-added tokens and any billed reasoning. The adapter allows 2,048 request bytes and requests at most 60 output tokens; neither proves what a provider will charge. At a verified maximum of five neurons per attempt, the full window requires at least **1,000 measured remaining neurons**, budgets at most 600, and leaves at least 400 untouched. A larger verified per-call bound reduces the allocation. Verify provider RPM and any other rate limits against the proposed traffic, including other tooling. The separate small synthetic rehearsal has its own authorization and limits; it does not fund this window.
+- Use access-restricted staging and synthetic fan accounts, questions and chat until the provider's data terms and the user-facing disclosure have been reviewed and approved. The provider receives the question or chat text and an instruction. The app does not attach fan names, emails, session tokens or passwords. Text can still contain personal information supplied by the fan. Keep any provider token server-side and out of `.env.example`, `VITE_*` variables, logs and shell history.
+- Confirm the one-process, same-database deployment and that no legacy uncapped process or diagnostic can use the same token. Before trusting per-IP limits, have the actual immediate trusted proxy overwrite `X-Real-IP` and verify it on the target host. Otherwise keep `TRUSTED_PROXY_IPS` empty and expect shared limits when the proxy is the peer.
+
+## Private operating steps
+
+1. Start the **same release** with `LLM_MODE=off` and verify the build, backup/restore and migration on the approved target. Set `LLM_REQUIRE_MODERATION=1` if chat must remain closed without the model. With this flag unset or `0`, off mode has only a limited local filter.
+2. Only after the above preconditions are met, set `LLM_MODE=capped`, the exact `LLM_MODEL` above, `LLM_BASE_URL` for the dedicated Cloudflare account ending in `/ai/v1`, and the server-only `LLM_API_KEY`. Restart once, confirming health and the disarmed boot ID in private logs. If registration fails, that boot cannot send; investigate rather than arm. Capped mode always requires model moderation.
+3. Build and run the private CLI with the same `DATABASE_URL` and `LLM_BASE_URL` injected securely. The CLI needs no inference key. Run `node apps/api/dist/manage-ai.js --help` for syntax. Provision with `provision <start UTC ISO timestamp> <duration seconds> <measured remaining neurons> <units per call> --confirmed-free-exclusive`, using the operator's measured values. Start must be future, the end must be within one hour, and the whole 30–180 s window must be inside a single verified provider quota day and UTC calendar day. PostgreSQL allows only one window per UTC day, including paused or unused windows.
+4. Inspect `status <window UUID>`, then `arm <window UUID> <boot UUID>` once. Arming does not refill limits, does not permit requests before the start, and cannot be transferred after a restart. Do not edit ledger rows or create another account/database to reset a budget. Do not schedule keepalive or extra manual scoring as part of the window.
+5. Watch `status`, test feature outcomes with synthetic data, and reconcile reserved attempts against provider reporting without recording prompts. Use `pause <window UUID>` to stop new admissions permanently. Already reserved permits and dispatched calls may still count. A provider 401, 403 or 429 latches a local stop and attempts a durable pause; confirm `paused` privately, call `pause` if needed, and turn AI off. At expiry, leave the ledger intact, remove and revoke the temporary token, and return to `LLM_MODE=off` with `LLM_REQUIRE_MODERATION=1` if moderation is still required.
+
+## What the app enforces
+
+| Feature | Maximum at 5 units/call per window / rolling cap | Fallback |
+| --- | ---: | --- |
+| Ball commentary | 72 / 26 | Commit and broadcast the official score first; retain `rules` if there is no valid model choice |
+| Model-routed Ask | 16 / 6 | Known questions including “Who has the most runs?” query the scorecard without inference; unsupported questions get a scope message |
+| Chat moderation | 30 / 12 | Local/model block returns 422; unavailable required moderation returns 503 without storing or broadcasting a message; caller excess returns 429 |
+| Highlights | 2 / 2 | Retain the official rules summary; highlights cannot borrow from essential features |
+
+The total ceiling is 120 attempts, 46 in a conservative rolling 62.5-second interval, and 600 reserved units. Each feature has at most one in-flight call per process; missed enrichment is not queued for later. The 2.4-second request deadline includes admission, the wire request and parsing. A short, durable PostgreSQL reservation is made before transport, with no retry, redirect, refund or alternate provider. The ledger stores only window, feature, time and reserved units. It is conservative: an admitted attempt can count even if no provider request leaves the process. The allocation is for a short judging session, not enough to moderate 50 fans all posting at once or to run AI all day on a free tier.
+
+## Rollback
+
+Pause, then redeploy **this schema-compatible build** with `LLM_MODE=off`, remove the token, and verify scores, replay, local Ask and the chosen chat policy against the same migrated database. Do not simply roll back to an old backend image after migration `002_ai_budget`: older builds reject migration versions they do not know. Reverting only the static frontend does not revert PostgreSQL. A true older-backend rollback needs a separately tested, authorized schema-compatible restore/cutover with a plan for data recorded after the restore point. Do not drop migration tables or edit the journal as an incident shortcut.

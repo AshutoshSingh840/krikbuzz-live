@@ -3,7 +3,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 const root = fileURLToPath(new URL('..', import.meta.url));
-const files = ['README.md'];
+const files = ['README.md', 'ARCHITECTURE.md'];
 for (const folder of ['docs', 'test-run']) {
   for (const name of readdirSync(resolve(root, folder))) if (name.endsWith('.md')) files.push(`${folder}/${name}`);
 }

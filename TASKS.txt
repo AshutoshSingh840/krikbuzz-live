@@ -38,11 +38,11 @@ Launch and submission
 [ ] RELEASE-03: Hosted screen reader, physical microphone, wicket alerts and
     offline reload. Use test-run/device-checklist.md.
 [x] RELEASE-04: Initial public files/history were reviewed and pattern-scanned.
-[ ] RELEASE-05: Final candidate needs hosted CI/Docker and disposition of the
-    historical Docker fixture findings. Earlier green CI is not for this revision.
+[ ] RELEASE-05: Verification workflow passed on 41616ac (run 51773485247).
+    GitGuardian failed; the existing Docker fixture findings still need review.
 [ ] RELEASE-06: Existing free staging passed basic smoke on earlier source. The
-    final candidate is unpublished and not deployed. Resolve DB expiry before the
-    public uptime requirement ends on 31 January 2027.
+    final candidate is published on release/verification but not deployed. Resolve
+    DB expiry before the public uptime requirement ends on 31 January 2027.
 [ ] RELEASE-06A: Optional keepalive stays off pending eligibility and shared hours.
 [ ] RELEASE-07: Verify 50 hosted clients with <1 s end-to-end latency and ordered
     replay, on an authorized target with a measured clock uncertainty bound.

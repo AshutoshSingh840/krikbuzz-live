@@ -197,6 +197,16 @@ describe('predictions and leaderboard', () => {
     assert.equal(rows[0].n, 0);
     assert.equal((await api('/api/matches')).json.matches[0].result, 'Australia won by 10 wickets.');
   });
+
+  test('a successful chase with nine wickets down reports a one-wicket win', async () => {
+    const { app, api } = await startApp({ maxOvers: 2 });
+    await steps(app, Array(12).fill(O.dot));
+    await steps(app, Array(9).fill(O.wicket));
+    await app.step(O.one);
+    const match = (await api('/api/matches')).json.matches[0];
+    assert.equal(match.score.wickets, 9);
+    assert.equal(match.result, 'Australia won by 1 wicket.');
+  });
 });
 
 describe('chat moderation', () => {
@@ -218,11 +228,13 @@ describe('chat moderation', () => {
     assert.partialDeepStrictEqual(r.json.message, { name: 'Fan', text: 'Lovely cover drive!' });
     const pushed = await c.waitFor(x => x.type === 'chat');
     assert.equal(pushed.message.id, r.json.message.id);
-    assert.equal(m.calls.at(-1)!.data.text, 'Fan: Lovely cover drive!');
+    assert.equal(m.calls.at(-1)!.data.text, 'Lovely cover drive!');
     assert.equal((await api('/api/matches/demo/chat', { token: f.token, body: { text: 'you are trash' } })).status, 422);
     const before = m.calls.length;
     assert.equal((await api('/api/matches/demo/chat', { token: f.token, body: { text: 'fuck off' } })).status, 422);
-    assert.equal(m.calls.length, before, 'local blocklist short-circuits the model');
+    const abusiveName = await signup('Go Die');
+    assert.equal((await api('/api/matches/demo/chat', { token: abusiveName.token, body: { text: 'Good shot' } })).status, 422);
+    assert.equal(m.calls.length, before, 'local text and display-name blocks short-circuit the model');
     assert.deepEqual((await api('/api/matches/demo/chat')).json.messages.map((x: any) => x.text), ['Lovely cover drive!']);
     assert.ok(!c.messages.some(x => x.type === 'chat' && /trash|fuck/.test(x.message.text)));
     c.ws.close();
@@ -252,6 +264,40 @@ describe('chat moderation', () => {
 });
 
 describe('Ask (grounded)', () => {
+  test('routed Ask caller limits do not charge or block a known question; capped chat denies excess calls', async () => {
+    const m = mockModel({ intent: () => 'run_rate', moderation: () => 'ALLOW' });
+    const { app, api, signup } = await startApp({ limitModelCallers: true, model: m.model });
+    await app.step(O.four);
+    const ask = (question: string) => api('/api/matches/demo/ask', { body: { question } });
+    for (let i = 0; i < 3; i++) assert.equal((await ask('How quickly are they scoring at the moment?')).status, 200);
+    assert.equal((await ask('How quickly are they scoring at the moment?')).status, 429);
+    assert.match((await ask('Who has the most runs?')).json.answer, /Smriti Mandhana leads with 4 runs/);
+    assert.equal(m.calls.filter(c => c.kind === 'intent').length, 3);
+    const { token } = await signup('Capped Fan');
+    const chat = (text: string) => api('/api/matches/demo/chat', { token, body: { text } });
+    for (let i = 0; i < 4; i++) assert.equal((await chat(`Nice shot ${i}`)).status, 201);
+    assert.equal((await chat('Nice shot again')).status, 429);
+    assert.equal(m.calls.filter(c => c.kind === 'moderation').length, 4);
+    assert.equal((await api('/api/matches/demo/chat')).json.messages.length, 4);
+  });
+
+  test('answers the UI top-scorer prompt with AI disabled', async () => {
+    const { app, api } = await startApp({ model: undefined, moderationRequired: false });
+    const ask = async (question: string) => {
+      const r = await api('/api/matches/demo/ask', { body: { question } });
+      assert.equal(r.status, 200);
+      return r.json.answer;
+    };
+
+    assert.equal(await ask('Who has the most runs?'), 'No deliveries have been recorded yet.');
+    await steps(app, [O.four, O.wide, O.six]);
+    const leader = 'Smriti Mandhana leads with 10 runs in the current match.';
+    assert.equal(await ask('Who has the most runs?'), leader);
+    assert.equal(await ask('Who has scored the most runs?'), leader);
+    assert.equal(await ask('Who is the top scorer?'), leader);
+    assert.match(await ask('Who has the most runs in the 2019 World Cup?'), /^I can only answer from this demo match/);
+  });
+
   test('answers from stored match data; unsupported falls back', async () => {
     const m = mockModel({ intent: d => (d.question.includes('quickly') ? 'run_rate' : 'garbage') });
     const { app, api } = await startApp({ model: m.model, maxOvers: 1 });

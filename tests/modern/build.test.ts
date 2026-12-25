@@ -16,5 +16,7 @@ test('built service worker has no unresolved build tokens and a concrete precach
   const files = JSON.parse(shell) as string[];
   assert.ok(files.includes('/') || files.includes('/index.html'), 'precache includes the app shell');
   assert.ok(files.some(f => /^\/assets\/.+\.js$/.test(f)), 'precache includes the hashed bundle');
+  assert.ok(files.includes('/theme.js'), 'precache includes the first-paint theme script');
+  assert.ok(files.includes('/theme-ink.svg'), 'precache includes the same-origin ink mask');
   assert.match(source, /const CACHE = `krikbuzz-shell-\$\{"[^"]+"\}`|const CACHE = `krikbuzz-shell-[^`$]+`/);
 });

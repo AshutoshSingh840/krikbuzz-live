@@ -2,9 +2,9 @@
 
 A mobile-first cricket match centre built for India AI Open Round 2. Follow a simulated India–Australia match ball by ball, open both innings’ scorecards, predict the next over, chat, and ask questions answered from match data. The `demo` match loops with **five overs per side** and a **2.6-second delivery interval** by default while the server is running.
 
-**Try it:** [Public staging demo](https://krikbuzz-five-staging.vercel.app/) · [Published release source (`41616ac`)](https://github.com/AshutoshSingh840/krikbuzz-live/commit/41616ac3a85270d10c31e3a0c8bb569a647c5533) · [Architecture](ARCHITECTURE.md)
+**Try it:** [Public staging demo](https://krikbuzz-five-staging.vercel.app/) · [Release source](https://github.com/AshutoshSingh840/krikbuzz-live/tree/release/verification) · [Architecture](ARCHITECTURE.md)
 
-The public demo uses an earlier, rules-only backend. The release source adds capped AI and the local top-scorer Ask fallback; that backend has not been deployed to staging. The separate **Crease sweep** animation for Match details is local-only and is not part of this release source or public staging.
+The public demo uses an earlier, rules-only backend. This release includes optional capped AI, the local top-scorer Ask fallback, full HTTP replay, and the **Crease sweep** animation for Match details. These updates have not been deployed to public staging.
 
 ## Tech stack
 
@@ -87,7 +87,7 @@ Route spellings below are from Round 2 §4. Substitute `demo` for `:id` or `<id>
 | `POST /api/auth/signup` | `{ "email": "…", "password": "…", "name": "…" }` → 201 with `{ token, user }`. |
 | `POST /api/auth/login` | `{ "email": "…", "password": "…" }` → 200 with `{ token, user }`. |
 | `GET /api/matches` | `{ matches }` with the current score, sequence, next prediction window and fixture details. |
-| `GET /api/matches/:id/balls?since=<seq>` | Ordered `{ balls, lastSeq }` with `seq` strictly greater than `since`. See pagination note below. |
+| `GET /api/matches/:id/balls?since=<seq>` | `{ balls, lastSeq }` with every committed ball after `since`, in ascending `seq` order. Omit `limit` for the full replay. |
 | `/ws?matchId=<id>&since=<seq>` | Read-only WebSocket upgrade. Each ball has `"type": "ball"` and an increasing integer `seq`. Replay precedes `ready` and new live balls. Other events: `chat`, `leaderboard`, `commentary`, `summary`. |
 | `POST /api/matches/:id/predictions` | Signed in. `{ "innings": 1, "over": 0, "bucket": "0–5" }` → 201 with `{ prediction }`. Use the current window from `GET /api/matches`, a zero-based `over`, and `0–5`, `6–10` or `11+`. |
 | `GET /api/matches/:id/leaderboard` | `{ leaderboard }` for the current demo round. |
@@ -95,7 +95,7 @@ Route spellings below are from Round 2 §4. Substitute `demo` for `:id` or `<id>
 | `POST /api/matches/:id/ask` | Public. `{ "question": "…" }` → `{ answer }`; try `Who has the most runs?`. |
 | `POST /api/matches/:id/simulate` | Admin only. Commit and publish one delivery; returns `{ ball }`. |
 
-**HTTP replay difference from the brief:** §4.4 says to return every ball after `seq`. The current REST handler returns **up to 200 per call by default** (`limit=1`–`1000` supported) and supplies `lastSeq` for fetching the next page. A caller expecting the entire backlog in one response will see only the first page. WebSocket catch-up streams the full backlog in order before going live. Omitting `since` on HTTP returns a recent tail.
+**HTTP replay:** With `since` and no `limit`, the response includes all missed balls through the latest sequence committed when replay starts. It is one JSON response, even for more than 200 balls. Add `limit=1`–`1000` to page explicitly and reuse `lastSeq` as the next cursor. A cursor at the latest sequence returns an empty list; negative or future cursors return HTTP 400. Omitting `since` returns the latest 40 balls by default. WebSocket catch-up still replays missed balls before going live.
 
 Other implemented routes: `POST /api/auth/logout`, `GET /api/matches/:id/scorecard`, `GET /api/matches/:id/chat`, `GET /api/push/key`, `POST /api/push/subscribe`, and `POST /api/push/unsubscribe`.
 

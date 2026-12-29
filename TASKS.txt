@@ -29,6 +29,11 @@ Local match details update
 [x] MATCH-07: Restore the five-over default. Full-match regressions cover both
     the default and the explicit 20-over override. 121/121 guarded tests passed.
 
+Release updates
+[x] REPLAY-01: Full ordered HTTP catch-up when since is set without limit.
+    Explicit pagination and WebSocket replay are unchanged.
+[x] UI-01: Crease sweep for Match details, with keyboard and reduced-motion support.
+
 Launch and submission
 [x] RELEASE-01: Local candidate: durable, one-boot PostgreSQL AI cap, rules-only
     default, private operator tool, and zero-inference top-scorer Ask.
@@ -41,7 +46,7 @@ Launch and submission
 [ ] RELEASE-05: Verification workflow passed on 41616ac (run 51773485247).
     GitGuardian failed; the existing Docker fixture findings still need review.
 [ ] RELEASE-06: Existing free staging passed basic smoke on earlier source. The
-    final candidate is published on release/verification but not deployed. Resolve
+    updated source is on release/verification but not deployed. Resolve
     DB expiry before the public uptime requirement ends on 31 January 2027.
 [ ] RELEASE-06A: Optional keepalive stays off pending eligibility and shared hours.
 [ ] RELEASE-07: Verify 50 hosted clients with <1 s end-to-end latency and ordered

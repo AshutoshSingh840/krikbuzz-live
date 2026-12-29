@@ -408,8 +408,8 @@ describe('React browser flows', { skip }, () => {
   test('320px: keyboard-accessible venue guide and pinned toss follow the demo round', { timeout: 30_000 }, () => scenario(async (p, ctx, { app, base }) => {
     await p.goto(base); await live(p);
     const fixture = p.locator('#fixture');
-    await fixture.locator('summary').getByText('Wankhede Stadium, Mumbai').waitFor();
-    await fixture.locator('summary').focus(); await p.keyboard.press('Enter');
+    await fixture.getByRole('button', { name: /Match details/ }).getByText('Wankhede Stadium, Mumbai').waitFor();
+    await fixture.getByRole('button', { name: /Match details/ }).focus(); await p.keyboard.press('Enter');
     const venue = fixture.getByRole('region', { name: 'Venue guide' });
     for (const detail of ['Mumbai, India', '33,108', 'India', 'Mumbai Cricket Association', 'Mumbai Indians']) {
       await venue.getByText(detail, { exact: true }).waitFor();
@@ -423,8 +423,8 @@ describe('React browser flows', { skip }, () => {
     await fixture.getByText('Awaiting first ball', { exact: true }).waitFor();
     const first = await app.step(O.wide);
     const firstStart = new Date(first.createdAt).toISOString();
-    const summaryStart = fixture.locator('summary time');
-    await fixture.locator(`summary time[datetime="${firstStart}"]`).waitFor();
+    const summaryStart = fixture.locator('.fixture-summary time');
+    await fixture.locator(`.fixture-summary time[datetime="${firstStart}"]`).waitFor();
     assert.match(await summaryStart.innerText(), /IST$/);
     await steps(app, Array(6).fill(O.dot));
     const final = await app.step(O.two);
@@ -434,7 +434,7 @@ describe('React browser flows', { skip }, () => {
     const next = await app.step(O.one);
     const nextStart = new Date(next.createdAt).toISOString();
     await toss.getByText('Australia won the toss and chose to bowl.', { exact: true }).waitFor();
-    await fixture.locator(`summary time[datetime="${nextStart}"]`).waitFor();
+    await fixture.locator(`.fixture-summary time[datetime="${nextStart}"]`).waitFor();
     assert.equal(await toss.count(), 1);
     await noOverflow(p);
     await p.setViewportSize({ width: 1360, height: 900 });
@@ -442,7 +442,57 @@ describe('React browser flows', { skip }, () => {
     const fresh = await ctx.newPage();
     await fresh.goto(base); await live(fresh);
     await fresh.getByRole('region', { name: 'Demo toss · Before play' }).getByText('Australia won the toss and chose to bowl.').waitFor();
-    assert.equal(await fresh.locator('#fixture summary time').getAttribute('datetime'), nextStart);
+    assert.equal(await fresh.locator('#fixture .fixture-summary time').getAttribute('datetime'), nextStart);
+  }));
+
+  test('Match details sweeps open and closed without jumping the score; reduced motion stays instant', { timeout: 30_000 }, () => scenario(async (p, _ctx, { app, base }) => {
+    await app.step(O.one);
+    await p.goto(base); await live(p);
+    const fixture = p.locator('#fixture');
+    const summary = fixture.getByRole('button', { name: /Match details/ });
+    const source = fixture.getByRole('link', { name: 'Source: Mumbai Indians' });
+    const scoreCoords = () => p.locator('.col-main .scoreboard').evaluate(el => el.getBoundingClientRect().top + scrollY);
+    const measure = () => fixture.evaluate(el => {
+      // Pause the CSS transition at its midpoint to check an actual in-between layout, independent of CI frame rate.
+      getComputedStyle(el.querySelector('.fixture-panel')!).gridTemplateRows;
+      const transitions = el.getAnimations({ subtree: true });
+      const height = transitions.find(a => a instanceof CSSTransition && a.transitionProperty === 'grid-template-rows');
+      if (!height) throw new Error('Panel height transition did not run');
+      const crease = transitions.find(a => a instanceof CSSTransition && a.transitionProperty === 'transform'
+        && (a.effect as KeyframeEffect | null)?.target === el.querySelector('.fixture-reveal'));
+      if (!crease) throw new Error('Crease line transition did not run');
+      for (const a of transitions) a.pause();
+      for (const a of transitions) a.currentTime = Number(a.effect!.getTiming().duration) / 2;
+      const midY = document.querySelector('.col-main .scoreboard')!.getBoundingClientRect().top + scrollY;
+      const divider = getComputedStyle(el.querySelector('.fixture-reveal')!, '::before');
+      const scale = new DOMMatrix(divider.transform).a;
+      for (const a of transitions) a.finish();
+      const endY = document.querySelector('.col-main .scoreboard')!.getBoundingClientRect().top + scrollY;
+      return { midY, endY, scale };
+    });
+    await p.emulateMedia({ reducedMotion: 'no-preference' });
+    const closedY = await scoreCoords();
+    await summary.focus(); await p.keyboard.press('Enter');
+    const opening = await measure();
+    assert.ok(closedY < opening.midY && opening.midY < opening.endY, 'score glides down on open');
+    assert.ok(opening.scale > 0 && opening.scale < 1, 'green divider draws across the panel');
+    await source.waitFor();
+    await p.keyboard.press('Tab');
+    assert.equal(await source.evaluate(el => el === document.activeElement), true, 'venue link is reachable from the open summary');
+    await p.keyboard.press('Shift+Tab'); await p.keyboard.press('Space');
+    const closing = await measure();
+    assert.ok(closing.endY < closing.midY && closing.midY < opening.endY, 'score glides back on close');
+    assert.equal(closing.endY, closedY);
+    assert.equal(await source.count(), 0, 'closed venue link is not exposed');
+    await noOverflow(p);
+    await p.setViewportSize({ width: 1360, height: 900 });
+    await p.emulateMedia({ reducedMotion: 'reduce' });
+    await summary.focus(); await p.keyboard.press('Enter');
+    await source.waitFor();
+    assert.equal(await fixture.evaluate(el => el.getAnimations({ subtree: true }).length), 0);
+    await summary.click();
+    assert.equal(await source.count(), 0);
+    await noOverflow(p);
   }));
 
   test('320px: squads and both partnerships render, and the award follows the live result', { timeout: 30_000 }, () => scenario(async (p, ctx, { app, base }) => {

@@ -1,7 +1,8 @@
+import { once } from 'node:events';
 import { createServer } from 'node:http';
 import { fileURLToPath } from 'node:url';
 import express, { type Request, type Response, type NextFunction } from 'express';
-import { openStore } from './db/store.js';
+import { openStore, type Store } from './db/store.js';
 import { clientKeys, CLIENT_IP_HEADER } from './auth-limits.js';
 import { createAuth } from './auth.js';
 import { ApiError, clean, fail, integer, limiter, text } from './http.js';
@@ -26,6 +27,38 @@ function body(req: Request): Record<string, unknown> {
   if (!req.is('application/json')) fail(415, 'Use application/json.');
   if (!req.body || typeof req.body !== 'object' || Array.isArray(req.body)) fail(400, 'Expected a JSON object.');
   return req.body;
+}
+
+async function streamReplay(res: Response, store: Store, since: number, through: number) {
+  const abort = new AbortController();
+  const disconnect = () => abort.abort();
+  res.once('close', disconnect);
+  res.type('json');
+  let cursor = since;
+  try {
+    // The committed watermark is fixed for this response. Read and write one batch at a time.
+    while (cursor < through) {
+      if (res.destroyed) return;
+      const count = Math.min(200, through - cursor);
+      const balls = await store.replay(cursor, count);
+      if (res.destroyed) return;
+      if (balls.length !== count || balls.some((ball, i) => ball.seq !== cursor + i + 1)) {
+        throw new Error('Replay is not contiguous.');
+      }
+      const prefix = cursor === since ? '{"balls":[' : ',';
+      cursor += count;
+      if (!res.write(prefix + JSON.stringify(balls).slice(1, -1))) {
+        await once(res, 'drain', { signal: abort.signal });
+      }
+    }
+    if (!res.destroyed) {
+      res.end(`],"lastSeq":${cursor}}`);
+    }
+  } catch (error) {
+    if (!res.destroyed) throw error;
+  } finally {
+    res.off('close', disconnect);
+  }
 }
 
 export async function createApp(opts: AppOptions) {
@@ -124,8 +157,17 @@ export async function createApp(opts: AppOptions) {
     if (method === 'GET' && endpoint === 'balls') {
       const since = req.query.since === undefined ? null : integer(req.query.since);
       const limit = req.query.limit === undefined ? undefined : integer(req.query.limit);
-      if (since === -1 || (since !== null && since > await store.high()) || (limit !== undefined && (limit < 1 || limit > 1000))) fail(400, 'Invalid ball cursor or limit.');
-      const balls = since === null ? await store.tail(limit) : await store.replay(since, limit ?? 200);
+      if (since === -1 || (limit !== undefined && (limit < 1 || limit > 1000))) fail(400, 'Invalid ball cursor or limit.');
+      if (since !== null) {
+        const through = await store.high();
+        if (since > through) fail(400, 'Invalid ball cursor or limit.');
+        if (limit === undefined) {
+          if (since === through) res.json({ balls: [], lastSeq: since });
+          else await streamReplay(res, store, since, through);
+          return;
+        }
+      }
+      const balls = since === null ? await store.tail(limit) : await store.replay(since, limit);
       res.json({ balls, lastSeq: balls.at(-1)?.seq ?? since ?? 0 }); return;
     }
     if (method === 'GET' && endpoint === 'scorecard') { res.json(await store.scorecard()); return; }

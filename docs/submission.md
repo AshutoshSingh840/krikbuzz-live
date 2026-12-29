@@ -6,7 +6,7 @@
 
 | Field | What belongs here |
 | --- | --- |
-| GitHub repo link | Public repo [AshutoshSingh840/krikbuzz-live](https://github.com/AshutoshSingh840/krikbuzz-live) after the verified revision is on its default branch. Use a branch URL only if the portal accepts one and it resolves to the verified release. The [published verification branch](https://github.com/AshutoshSingh840/krikbuzz-live/tree/release/verification) contains the verified source at `41616ac`; `main` has not been updated to match. |
+| GitHub repo link | Public repo [AshutoshSingh840/krikbuzz-live](https://github.com/AshutoshSingh840/krikbuzz-live) after the verified revision is on its default branch. Use a branch URL only if the portal accepts one and it resolves to the verified release. The [published verification branch](https://github.com/AshutoshSingh840/krikbuzz-live/tree/release/verification) contains the current release source; `main` has not been updated to match. |
 | Live link to working solution | [Krikbuzz Live staging](https://krikbuzz-five-staging.vercel.app/) is the existing public demo. Use it for the final candidate only after deploying and verifying the matching frontend and API. |
 | What you built in 3 lines | Use the copy below. Mention real hosted AI only if verified for what judges will see. |
 

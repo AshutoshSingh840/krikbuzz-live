@@ -137,17 +137,42 @@ describe('balls API', () => {
       assert.equal((await api(`/api/matches/demo/balls?${q}`)).status, 400, q);
   });
 
-  test('replay without a limit is capped at 200 persisted balls; explicit limits page further', { timeout: 60_000 }, async () => {
-    const { app, api } = await startApp({ maxOvers: 50 });
-    await steps(app, Array(210).fill(O.dot));
-    const first = (await api('/api/matches/demo/balls?since=0')).json;
-    assert.equal(first.balls.length, 200);
-    assert.deepEqual([first.balls[0].seq, first.balls.at(-1).seq, first.lastSeq], [1, 200, 200]);
-    const rest = (await api(`/api/matches/demo/balls?since=${first.lastSeq}`)).json;
-    assert.deepEqual(rest.balls.map((b: any) => b.seq), Array.from({ length: 10 }, (_, i) => 201 + i));
-    assert.equal((await api('/api/matches/demo/balls?since=0&limit=1000')).json.balls.length, 210);
-    const tail = (await api('/api/matches/demo/balls')).json.balls;
-    assert.ok(tail.length <= 200 && tail.at(-1).seq === 210, `tail ${tail.length}`);
+  test('since without a limit returns every missed ball across match rounds', { timeout: 60_000 }, async () => {
+    const { app, api } = await startApp({ maxOvers: 5 });
+    const balls = await steps(app, Array(260).fill(O.dot));
+    const full = await api('/api/matches/demo/balls?since=0');
+    assert.equal(full.status, 200);
+    assert.match(full.headers.get('content-type') ?? '', /^application\/json\b/);
+    assert.deepEqual(full.json, { balls, lastSeq: 260 });
+
+    const missed = await api('/api/matches/demo/balls?since=17');
+    assert.equal(missed.status, 200);
+    assert.deepEqual(missed.json, { balls: balls.slice(17), lastSeq: 260 });
+
+    const first = (await api('/api/matches/demo/balls?since=0&limit=200')).json;
+    assert.deepEqual(first, { balls: balls.slice(0, 200), lastSeq: 200 });
+    const rest = (await api(`/api/matches/demo/balls?since=${first.lastSeq}&limit=200`)).json;
+    assert.deepEqual(rest, { balls: balls.slice(200), lastSeq: 260 });
+    assert.deepEqual((await api('/api/matches/demo/balls')).json, { balls: balls.slice(-40), lastSeq: 260 });
+  });
+
+  test('full replay stops at the earlier committed sequence while scoring continues', async t => {
+    const { app, api } = await startApp();
+    const balls = await steps(app, [O.dot, O.one, O.two]);
+    const replay = app.store.replay;
+    let newBall: Awaited<ReturnType<typeof app.step>> | undefined;
+    t.mock.method(app.store, 'replay', async (since: number, limit?: number) => {
+      newBall ??= await app.step(O.four);
+      return replay(since, limit);
+    });
+
+    const response = await api('/api/matches/demo/balls?since=0');
+    assert.equal(response.status, 200);
+    assert.deepEqual(response.json, { balls, lastSeq: 3 });
+    assert.equal(newBall?.seq, 4);
+    const next = await api(`/api/matches/demo/balls?since=${response.json.lastSeq}`);
+    assert.equal(next.status, 200);
+    assert.deepEqual(next.json, { balls: [newBall], lastSeq: 4 });
   });
 });
 

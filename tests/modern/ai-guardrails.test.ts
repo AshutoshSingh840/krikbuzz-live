@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { test } from 'node:test';
-import { chooseHighlights, commentary, intentFor, lines, moderate, provider } from '../../apps/api/src/ai.js';
+import { chooseHighlights, commentary, intentFor, lines, moderate } from '../../apps/api/src/ai.js';
+import { probeAdapter } from '../../test-run/provider-probe.js';
 
 const facts = { batter: 'Smriti Mandhana', bowler: 'Darcie Brown', kind: 'runs', batRuns: 4, extraRuns: 0 };
 
@@ -45,15 +46,15 @@ test('Node provider sends JSON to a local mock, bounds concurrency, rejects erro
   await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
   const env = { LLM_API_KEY: 'local-test', LLM_MODEL: 'mock', LLM_BASE_URL: `http://127.0.0.1:${(server.address() as { port: number }).port}/v1/` };
   try {
-    assert.equal(await provider({})('sys', {}), null);
+    assert.equal(await probeAdapter({})('sys', {}), null);
     assert.equal(requests.length, 0);
-    assert.equal(await provider(env)('SYSTEM', { q: 'hi' }), 'A');
+    assert.equal(await probeAdapter(env)('SYSTEM', { q: 'hi' }), 'A');
     assert.partialDeepStrictEqual(requests[0], { url: '/v1/chat/completions', auth: 'Bearer local-test', body: { model: 'mock', temperature: 0, messages: [{ role: 'system', content: 'SYSTEM' }, { role: 'user', content: '{"q":"hi"}' }] } });
-    status = 500; assert.equal(await provider(env)('sys', {}), null); status = 200;
-    reply = { nope: true }; assert.equal(await provider(env)('sys', {}), null);
+    status = 500; assert.equal(await probeAdapter(env)('sys', {}), null); status = 200;
+    reply = { nope: true }; assert.equal(await probeAdapter(env)('sys', {}), null);
     reply = { choices: [{ message: { content: 'A' } }] };
     delay = 150;
-    const model = provider(env);
+    const model = probeAdapter(env);
     const results = await Promise.all(Array.from({ length: 10 }, () => model('sys', {})));
     assert.equal(results.filter(value => value === 'A').length, 8);
     assert.equal(results.filter(value => value === null).length, 2);

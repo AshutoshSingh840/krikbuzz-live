@@ -6,14 +6,18 @@ import { defineConfig, type Plugin, type ProxyOptions } from 'vite';
 
 const root = fileURLToPath(new URL('.', import.meta.url));
 const apiTarget = 'http://127.0.0.1:3000';
-const publicFiles = ['/manifest.webmanifest', '/icon.svg'];
+const publicFiles = ['/manifest.webmanifest', '/icon.svg', '/theme.js', '/theme-ink.svg'];
 
 function serviceWorker(): Plugin {
   const source = () => readFileSync(new URL('./service-worker.js', import.meta.url), 'utf8');
   const render = (shell: string[], version: string) =>
     source().replaceAll('__KB_SHELL__', JSON.stringify(shell)).replaceAll('__KB_VERSION__', JSON.stringify(version));
-  // The worker source is part of the version so a worker-only edit also rotates the shell cache.
-  const versionOf = (shell: string[]) => createHash('sha256').update(source()).update(shell.join('\n')).digest('hex').slice(0, 12);
+  // Public files keep their URLs, so hash their contents as well as the worker and shell paths.
+  const versionOf = (shell: string[]) => {
+    const hash = createHash('sha256').update(source()).update(shell.join('\n'));
+    for (const file of publicFiles) hash.update(readFileSync(new URL(`./public${file}`, import.meta.url)));
+    return hash.digest('hex').slice(0, 12);
+  };
   return {
     name: 'krikbuzz-service-worker',
     configureServer(server) {

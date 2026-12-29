@@ -1,6 +1,7 @@
 import { createECDH, createHash } from 'node:crypto';
 import webpush from 'web-push';
 import { fail } from './http.js';
+import { wicketText } from './cricket.js';
 import type { Store } from './db/store.js';
 
 export type VapidConfig = { publicKey: string; privateKey: string; subject: string };
@@ -120,7 +121,7 @@ export async function createWicketPush(opts: { store: Store; vapid?: VapidConfig
         await q.run('DELETE FROM push_subscriptions WHERE expires IS NOT NULL AND expires<=$1', clock());
         const ids = (await q.all('SELECT id FROM push_subscriptions ORDER BY created_at DESC LIMIT $1', limits.total)).map(r => r.id as string);
         const b = row.payload;
-        return { ids, payload: JSON.stringify({ title: clip(`Wicket! ${b.score?.team ?? ''} ${b.score?.runs ?? 0}/${b.score?.wickets ?? 0}`, 80), body: clip(`${b.batter} is out, bowled by ${b.bowler} (${b.delivery}).`, 160), tag: `wicket-${seq}`, url: '/', seq }) };
+        return { ids, payload: JSON.stringify({ title: clip(`Wicket! ${b.score?.team ?? ''} ${b.score?.runs ?? 0}/${b.score?.wickets ?? 0}`, 80), body: clip(`${wicketText(b.batter, b.bowler, b.dismissal)} (${b.delivery})`, 160), tag: `wicket-${seq}`, url: '/', seq }) };
       });
       if (closed || !job?.ids.length) return;
       queue.push(job); queued += job.ids.length;

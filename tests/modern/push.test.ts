@@ -43,12 +43,12 @@ describe('wicket push with an injected sender', () => {
     await tick(50);
     assert.equal(sender.sent.length, 0);
 
-    const first = await app.step(O.wicket);
+    const first = await app.step({ ...O.wicket, kind: 'wicket', dismissal: 'stumped' });
     await until(() => sender.sent.length === 1);
     assert.equal(sender.sent[0].endpoint, sub.endpoint);
     assert.partialDeepStrictEqual(sender.sent[0].payload, { tag: `wicket-${first.seq}`, url: '/', seq: first.seq });
     assert.match(sender.sent[0].payload.title, /^Wicket! IND \d+\/1$/);
-    assert.match(sender.sent[0].payload.body, new RegExp(`${first.batter} is out`));
+    assert.match(sender.sent[0].payload.body, new RegExp(`${first.batter} is out, stumped by Alyssa Healy off ${first.bowler}`));
     assert.partialDeepStrictEqual(sender.sent[0].options, { urgency: 'high', vapidDetails: vapid });
 
     const second = await app.step(O.wicket);

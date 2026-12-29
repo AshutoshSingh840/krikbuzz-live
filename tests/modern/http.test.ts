@@ -137,17 +137,42 @@ describe('balls API', () => {
       assert.equal((await api(`/api/matches/demo/balls?${q}`)).status, 400, q);
   });
 
-  test('replay without a limit is capped at 200 persisted balls; explicit limits page further', { timeout: 60_000 }, async () => {
-    const { app, api } = await startApp({ maxOvers: 50 });
-    await steps(app, Array(210).fill(O.dot));
-    const first = (await api('/api/matches/demo/balls?since=0')).json;
-    assert.equal(first.balls.length, 200);
-    assert.deepEqual([first.balls[0].seq, first.balls.at(-1).seq, first.lastSeq], [1, 200, 200]);
-    const rest = (await api(`/api/matches/demo/balls?since=${first.lastSeq}`)).json;
-    assert.deepEqual(rest.balls.map((b: any) => b.seq), Array.from({ length: 10 }, (_, i) => 201 + i));
-    assert.equal((await api('/api/matches/demo/balls?since=0&limit=1000')).json.balls.length, 210);
-    const tail = (await api('/api/matches/demo/balls')).json.balls;
-    assert.ok(tail.length <= 200 && tail.at(-1).seq === 210, `tail ${tail.length}`);
+  test('since without a limit returns every missed ball across match rounds', { timeout: 60_000 }, async () => {
+    const { app, api } = await startApp({ maxOvers: 5 });
+    const balls = await steps(app, Array(260).fill(O.dot));
+    const full = await api('/api/matches/demo/balls?since=0');
+    assert.equal(full.status, 200);
+    assert.match(full.headers.get('content-type') ?? '', /^application\/json\b/);
+    assert.deepEqual(full.json, { balls, lastSeq: 260 });
+
+    const missed = await api('/api/matches/demo/balls?since=17');
+    assert.equal(missed.status, 200);
+    assert.deepEqual(missed.json, { balls: balls.slice(17), lastSeq: 260 });
+
+    const first = (await api('/api/matches/demo/balls?since=0&limit=200')).json;
+    assert.deepEqual(first, { balls: balls.slice(0, 200), lastSeq: 200 });
+    const rest = (await api(`/api/matches/demo/balls?since=${first.lastSeq}&limit=200`)).json;
+    assert.deepEqual(rest, { balls: balls.slice(200), lastSeq: 260 });
+    assert.deepEqual((await api('/api/matches/demo/balls')).json, { balls: balls.slice(-40), lastSeq: 260 });
+  });
+
+  test('full replay stops at the earlier committed sequence while scoring continues', async t => {
+    const { app, api } = await startApp();
+    const balls = await steps(app, [O.dot, O.one, O.two]);
+    const replay = app.store.replay;
+    let newBall: Awaited<ReturnType<typeof app.step>> | undefined;
+    t.mock.method(app.store, 'replay', async (since: number, limit?: number) => {
+      newBall ??= await app.step(O.four);
+      return replay(since, limit);
+    });
+
+    const response = await api('/api/matches/demo/balls?since=0');
+    assert.equal(response.status, 200);
+    assert.deepEqual(response.json, { balls, lastSeq: 3 });
+    assert.equal(newBall?.seq, 4);
+    const next = await api(`/api/matches/demo/balls?since=${response.json.lastSeq}`);
+    assert.equal(next.status, 200);
+    assert.deepEqual(next.json, { balls: [newBall], lastSeq: 4 });
   });
 });
 
@@ -197,6 +222,16 @@ describe('predictions and leaderboard', () => {
     assert.equal(rows[0].n, 0);
     assert.equal((await api('/api/matches')).json.matches[0].result, 'Australia won by 10 wickets.');
   });
+
+  test('a successful chase with nine wickets down reports a one-wicket win', async () => {
+    const { app, api } = await startApp({ maxOvers: 2 });
+    await steps(app, Array(12).fill(O.dot));
+    await steps(app, Array(9).fill(O.wicket));
+    await app.step(O.one);
+    const match = (await api('/api/matches')).json.matches[0];
+    assert.equal(match.score.wickets, 9);
+    assert.equal(match.result, 'Australia won by 1 wicket.');
+  });
 });
 
 describe('chat moderation', () => {
@@ -218,11 +253,13 @@ describe('chat moderation', () => {
     assert.partialDeepStrictEqual(r.json.message, { name: 'Fan', text: 'Lovely cover drive!' });
     const pushed = await c.waitFor(x => x.type === 'chat');
     assert.equal(pushed.message.id, r.json.message.id);
-    assert.equal(m.calls.at(-1)!.data.text, 'Fan: Lovely cover drive!');
+    assert.equal(m.calls.at(-1)!.data.text, 'Lovely cover drive!');
     assert.equal((await api('/api/matches/demo/chat', { token: f.token, body: { text: 'you are trash' } })).status, 422);
     const before = m.calls.length;
     assert.equal((await api('/api/matches/demo/chat', { token: f.token, body: { text: 'fuck off' } })).status, 422);
-    assert.equal(m.calls.length, before, 'local blocklist short-circuits the model');
+    const abusiveName = await signup('Go Die');
+    assert.equal((await api('/api/matches/demo/chat', { token: abusiveName.token, body: { text: 'Good shot' } })).status, 422);
+    assert.equal(m.calls.length, before, 'local text and display-name blocks short-circuit the model');
     assert.deepEqual((await api('/api/matches/demo/chat')).json.messages.map((x: any) => x.text), ['Lovely cover drive!']);
     assert.ok(!c.messages.some(x => x.type === 'chat' && /trash|fuck/.test(x.message.text)));
     c.ws.close();
@@ -252,6 +289,40 @@ describe('chat moderation', () => {
 });
 
 describe('Ask (grounded)', () => {
+  test('routed Ask caller limits do not charge or block a known question; capped chat denies excess calls', async () => {
+    const m = mockModel({ intent: () => 'run_rate', moderation: () => 'ALLOW' });
+    const { app, api, signup } = await startApp({ limitModelCallers: true, model: m.model });
+    await app.step(O.four);
+    const ask = (question: string) => api('/api/matches/demo/ask', { body: { question } });
+    for (let i = 0; i < 3; i++) assert.equal((await ask('How quickly are they scoring at the moment?')).status, 200);
+    assert.equal((await ask('How quickly are they scoring at the moment?')).status, 429);
+    assert.match((await ask('Who has the most runs?')).json.answer, /Smriti Mandhana leads with 4 runs/);
+    assert.equal(m.calls.filter(c => c.kind === 'intent').length, 3);
+    const { token } = await signup('Capped Fan');
+    const chat = (text: string) => api('/api/matches/demo/chat', { token, body: { text } });
+    for (let i = 0; i < 4; i++) assert.equal((await chat(`Nice shot ${i}`)).status, 201);
+    assert.equal((await chat('Nice shot again')).status, 429);
+    assert.equal(m.calls.filter(c => c.kind === 'moderation').length, 4);
+    assert.equal((await api('/api/matches/demo/chat')).json.messages.length, 4);
+  });
+
+  test('answers the UI top-scorer prompt with AI disabled', async () => {
+    const { app, api } = await startApp({ model: undefined, moderationRequired: false });
+    const ask = async (question: string) => {
+      const r = await api('/api/matches/demo/ask', { body: { question } });
+      assert.equal(r.status, 200);
+      return r.json.answer;
+    };
+
+    assert.equal(await ask('Who has the most runs?'), 'No deliveries have been recorded yet.');
+    await steps(app, [O.four, O.wide, O.six]);
+    const leader = 'Smriti Mandhana leads with 10 runs in the current match.';
+    assert.equal(await ask('Who has the most runs?'), leader);
+    assert.equal(await ask('Who has scored the most runs?'), leader);
+    assert.equal(await ask('Who is the top scorer?'), leader);
+    assert.match(await ask('Who has the most runs in the 2019 World Cup?'), /^I can only answer from this demo match/);
+  });
+
   test('answers from stored match data; unsupported falls back', async () => {
     const m = mockModel({ intent: d => (d.question.includes('quickly') ? 'run_rate' : 'garbage') });
     const { app, api } = await startApp({ model: m.model, maxOvers: 1 });

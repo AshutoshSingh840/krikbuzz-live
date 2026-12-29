@@ -1,0 +1,29 @@
+services:
+  postgres:
+    image: postgres:18-bookworm
+    environment:
+      POSTGRES_DB: krikbuzz_smoke_test
+      POSTGRES_USER: krikbuzz_smoke
+      POSTGRES_PASSWORD: ${SMOKE_DB_PASSWORD:?Run test-run/docker-smoke.sh}
+    tmpfs:
+      - /var/lib/postgresql
+    healthcheck:
+      test: [CMD, pg_isready, -h, 127.0.0.1, -U, krikbuzz_smoke, -d, krikbuzz_smoke_test]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+  app:
+    image: krikbuzz-live:ci
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://krikbuzz_smoke:${SMOKE_DB_PASSWORD:?Run test-run/docker-smoke.sh}@postgres:5432/krikbuzz_smoke_test
+      BALL_INTERVAL_MS: '500'
+    ports:
+      - target: 3000
+        host_ip: 127.0.0.1
+    healthcheck:
+      interval: 2s
+      timeout: 5s
+      retries: 15

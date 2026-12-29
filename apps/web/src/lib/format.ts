@@ -1,4 +1,4 @@
-import type { Ball, Match, Score, TeamRef } from './types';
+import type { Ball, Match, RoundInfo, Score, TeamRef, WicketDetails } from './types';
 
 export const BUCKETS = ['0–5', '6–10', '11+'] as const;
 
@@ -41,6 +41,28 @@ export function isoTime(value: string | number) {
   return Number.isNaN(date.getTime()) ? undefined : date.toISOString();
 }
 
+export function dismissalLabel(d?: WicketDetails): string {
+  if (!d?.bowler) return 'Out';
+  switch (d.kind) {
+    case 'caught': return d.fielder ? `Caught by ${d.fielder} off ${d.bowler}` : `Caught off ${d.bowler}`;
+    case 'stumped': return d.fielder ? `Stumped by ${d.fielder} off ${d.bowler}` : `Stumped off ${d.bowler}`;
+    case 'bowled': return `Bowled by ${d.bowler}`;
+    case 'lbw': return `LBW to ${d.bowler}`;
+    default: return `Out, wicket to ${d.bowler}`;
+  }
+}
+
+export function scorecardDismissal(d?: WicketDetails): string {
+  if (!d?.bowler) return dismissalLabel(d);
+  switch (d.kind) {
+    case 'caught': return d.fielder ? `c ${d.fielder} b ${d.bowler}` : dismissalLabel(d);
+    case 'stumped': return d.fielder ? `st ${d.fielder} b ${d.bowler}` : dismissalLabel(d);
+    case 'bowled': return `b ${d.bowler}`;
+    case 'lbw': return `lbw b ${d.bowler}`;
+    default: return dismissalLabel(d);
+  }
+}
+
 export type Tone = 'wicket' | 'extra' | 'six' | 'four' | 'dot' | 'run';
 
 export function ballToken(ball: Pick<Ball, 'kind' | 'runs'> & Partial<Pick<Ball, 'batRuns'>>): { text: string; tone: Tone } {
@@ -80,6 +102,24 @@ export function fixtureStatus(match: Match | null, connection: string): [Fixture
   if (connection !== 'live') return ['connecting', 'Connecting'];
   if (match.score.ended) return ['interval', 'Innings break'];
   return ['live', 'Live'];
+}
+
+export function tossLines(teams: TeamRef[], toss: RoundInfo['toss']) {
+  const winner = resolveTeam(teams, toss.winner).name;
+  const callerTeam = resolveTeam(teams, toss.callerTeam).name;
+  return {
+    result: `${winner} won the toss and chose to ${toss.decision}.`,
+    call: `${toss.caller} (${callerTeam}) called ${toss.call}. The coin landed ${toss.landed}.`,
+  };
+}
+
+export function fixtureStart(startedAt: number, timeZone: string) {
+  const date = new Date(startedAt);
+  return {
+    iso: date.toISOString(),
+    date: new Intl.DateTimeFormat('en-GB', { timeZone, day: 'numeric', month: 'short', year: 'numeric' }).format(date),
+    time: new Intl.DateTimeFormat('en-IN', { timeZone, hour: 'numeric', minute: '2-digit', hour12: true, timeZoneName: 'short' }).format(date),
+  };
 }
 
 export function fixtureFacts(match: Match): Array<[string, string]> {

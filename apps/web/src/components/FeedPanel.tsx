@@ -1,6 +1,6 @@
-import { ballToken, overLabel } from '../lib/format';
+import { ballToken, dismissalLabel, overLabel, tossLines } from '../lib/format';
 import { endsOver } from '../lib/live';
-import type { Ball, Summary } from '../lib/types';
+import type { Ball, Match, Summary } from '../lib/types';
 
 const AiTag = () => <span className="tag" title="Written by the AI commentator">AI</span>;
 
@@ -34,7 +34,9 @@ function FeedItem({ ball }: { ball: Ball }) {
         <span className="feed-del">{ball.delivery}</span>
         <span className="chip" data-tone={t.tone} aria-label={ball.kind === 'wicket' ? 'Wicket' : `${ball.runs} run${ball.runs === 1 ? '' : 's'}`}>{t.text}</span>
         <p className="feed-text">
-          {ball.commentary ?? <>{ball.bowler} to {ball.batter}, <span className="muted">commentary on its way…</span></>}
+          {ball.commentary ?? (ball.kind === 'wicket'
+             ? `Wicket! ${ball.batter}. ${dismissalLabel({ ...ball.dismissal, bowler: ball.bowler })}.`
+             : <>{ball.bowler} to {ball.batter}, <span className="muted">commentary on its way…</span></>)}
           {ball.commentarySource === 'ai' && ball.commentary && <AiTag />}
         </p>
       </li>
@@ -42,9 +44,11 @@ function FeedItem({ ball }: { ball: Ball }) {
   );
 }
 
-type Props = { active: boolean; balls: Ball[]; summaries: Summary[]; loading: boolean; unavailable: boolean };
+type Props = { active: boolean; match: Match | null; balls: Ball[]; summaries: Summary[]; loading: boolean; unavailable: boolean };
 
-export function FeedPanel({ active, balls, summaries, loading, unavailable }: Props) {
+export function FeedPanel({ active, match, balls, summaries, loading, unavailable }: Props) {
+  const round = match?.roundInfo;
+  const toss = match && round && tossLines(match.teams, round.toss);
   let body;
   if (balls.length || summaries.length) {
     body = (
@@ -59,7 +63,19 @@ export function FeedPanel({ active, balls, summaries, loading, unavailable }: Pr
   return (
     <section id="panel-feed" role="tabpanel" aria-labelledby="tab-feed" className="panel" data-active={String(active)}>
       <h2 className="panel-title">Ball by ball</h2>
-      <div id="feed-body">{body}</div>
+      <div id="feed-body">
+        {toss && (
+          <section className="feed-toss" aria-labelledby="feed-toss-title">
+            <span className="feed-toss-coin" aria-hidden="true" />
+            <div>
+              <h3 id="feed-toss-title">Demo toss · Before play</h3>
+              <p><strong>{toss.result}</strong></p>
+              <p>{toss.call}</p>
+            </div>
+          </section>
+        )}
+        {body}
+      </div>
     </section>
   );
 }

@@ -1,8 +1,10 @@
 import type pg from 'pg';
-import { bucketFor, buckets, deliver, initial, overs, rate, roll, teamFor, teams, type Outcome, type State } from '../cricket.js';
+import { bucketFor, buckets, deliver, initial, overs, rate, roll, teamFor, teams, type Dismissal, type Outcome, type State } from '../cricket.js';
 import { lines, type Intent } from '../ai.js';
 import { fail } from '../http.js';
+import { demoRound, demoVenue } from '../fixture.js';
 import { inningsCard, type ScoredDelivery } from '../scorecard.js';
+import { selectPlayerOfMatch, type MatchDelivery, type PlayerOfMatch } from '../player-of-match.js';
 import { findMigrationsDir, migrate } from './migrate.js';
 import { createPool, queryable, transaction, type Queryable, type TxOptions } from './pool.js';
 
@@ -57,10 +59,27 @@ export async function openStore(connectionString: string, maxOvers: number, opti
   async function result(q: Queryable, s: State) {
     if (!s.ended || s.innings % 2 !== 0) return null;
     const first = (await inningsState(q, s.innings - 1))!;
-    if (s.runs > first.runs) return `${teamFor(s.innings).name} won by ${10 - s.wickets} wickets.`;
+    if (s.runs > first.runs) {
+      const wickets = 10 - s.wickets;
+      return `${teamFor(s.innings).name} won by ${wickets} ${wickets === 1 ? 'wicket' : 'wickets'}.`;
+    }
     if (s.runs === first.runs) return 'The demo match was tied.';
     const margin = first.runs - s.runs;
     return `${teamFor(first.innings).name} won by ${margin} ${margin === 1 ? 'run' : 'runs'}.`;
+  }
+
+  async function selectAward(q: Queryable, innings: number, finalBall?: MatchDelivery) {
+    const rows = await q.all<{ payload: MatchDelivery }>('SELECT payload FROM deliveries WHERE innings BETWEEN $1 AND $2', innings - 1, innings);
+    const deliveries = rows.map(row => row.payload);
+    if (finalBall) deliveries.push(finalBall);
+    return selectPlayerOfMatch(deliveries);
+  }
+
+  async function savedAward(q: Queryable, s: State, seq: number) {
+    if (!s.ended || s.innings % 2 !== 0) return null;
+    const row = await q.one<{ payload: { playerOfMatch?: PlayerOfMatch | null } }>('SELECT payload FROM deliveries WHERE seq=$1', seq);
+    // Completed rounds from before the award was added are still backed by the ledger.
+    return row?.payload.playerOfMatch === undefined ? selectAward(q, s.innings) : row.payload.playerOfMatch;
   }
 
   const snapshot = () => read(async q => {
@@ -68,9 +87,15 @@ export async function openStore(connectionString: string, maxOvers: number, opti
     const previous = s.innings % 2 === 0 ? await inningsState(q, s.innings - 1) : null;
     const highlights = (await q.all('SELECT id AS innings, summary FROM innings WHERE summary IS NOT NULL ORDER BY id DESC LIMIT 2'))
       .map(row => ({ innings: row.innings as number, ...row.summary }));
+    const seq = await high(q);
+    const opening = 2 * round(s.innings) - 1;
+    const firstBall = seq ? await q.one<{ payload: { createdAt?: number; roundInfo?: ReturnType<typeof demoRound> } }>(
+      'SELECT payload FROM deliveries WHERE innings=$1 ORDER BY seq LIMIT 1', opening,
+    ) : undefined;
     return {
-      id: MATCH, name: 'India vs Australia', teams: teams.map(({ code, name }) => ({ code, name })), maxOvers,
-      seq: await high(q), score: await score(q, s), prediction: window(s),
+      id: MATCH, name: 'India vs Australia', teams, maxOvers, seq, score: await score(q, s), prediction: window(s),
+      venue: demoVenue, roundInfo: firstBall?.payload.roundInfo ?? demoRound(opening, firstBall?.payload.createdAt ?? null),
+      playerOfMatch: await savedAward(q, s, seq),
       previous: previous ? await score(q, previous) : null, result: await result(q, s), highlights,
     };
   });
@@ -124,13 +149,29 @@ export async function openStore(connectionString: string, maxOvers: number, opti
     const team = teamFor(prev.innings), opponent = teamFor(prev.innings + 1);
     const batter = team.players[prev.striker];
     const bowler = opponent.players[opponent.players.length - 1 - d.over % 5];
+    let dismissal: Dismissal | undefined;
+    if (d.shot.kind === 'wicket') {
+      const kind = d.shot.dismissal ?? 'bowled';
+      if (kind === 'caught') {
+        const fielders = opponent.players.filter(player => player !== bowler);
+        dismissal = { kind, fielder: fielders[Math.floor(Math.random() * fielders.length)] };
+      } else if (kind === 'stumped') {
+        dismissal = { kind, fielder: opponent.keeper };
+      } else dismissal = { kind };
+    }
     await q.run('INSERT INTO innings(id, state) VALUES($1, $2) ON CONFLICT (id) DO UPDATE SET state=excluded.state', prev.innings, JSON.stringify(d.state));
     if (d.legal || d.shot.bat > 0) await q.run(`INSERT INTO players(innings, name, runs, balls) VALUES($1, $2, $3, 1)
       ON CONFLICT (innings, name) DO UPDATE SET runs=players.runs+excluded.runs, balls=players.balls+1`, prev.innings, batter, d.shot.bat);
-    const event = {
+    const delivery = {
       type: 'ball' as const, matchId: MATCH, innings: prev.innings, over: d.over, delivery: d.delivery, batter, bowler, kind: d.shot.kind,
+      ...(dismissal && { dismissal }),
       runs: d.shot.bat + d.shot.extra, batRuns: d.shot.bat, extraRuns: d.shot.extra, legal: d.legal, score: await score(q, d.state, t),
       prediction: window(d.state), overRuns: d.settled, createdAt: Date.now(), result: await result(q, d.state),
+    };
+    const event = {
+      ...delivery,
+      ...(prev.innings % 2 === 1 && !prev.overStarted && prev.legal === 0 && { roundInfo: demoRound(prev.innings, delivery.createdAt) }),
+      ...(delivery.result && { playerOfMatch: await selectAward(q, prev.innings, delivery) }),
     };
     const commentary = lines(event)[0];
     const { seq } = await q.one('UPDATE match_state SET seq=seq+1 WHERE id=$1 RETURNING seq', MATCH) as { seq: number };

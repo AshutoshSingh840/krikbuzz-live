@@ -1,12 +1,13 @@
+import { once } from 'node:events';
 import { createServer } from 'node:http';
 import { fileURLToPath } from 'node:url';
 import express, { type Request, type Response, type NextFunction } from 'express';
-import { openStore } from './db/store.js';
+import { openStore, type Store } from './db/store.js';
 import { clientKeys, CLIENT_IP_HEADER } from './auth-limits.js';
 import { createAuth } from './auth.js';
 import { ApiError, clean, fail, integer, limiter, text } from './http.js';
-import { buckets, type Outcome } from './cricket.js';
-import { chooseHighlights, commentary, intentFor, moderate, type Model } from './ai.js';
+import { buckets, DEFAULT_MAX_OVERS, type Outcome } from './cricket.js';
+import { chooseHighlights, commentary, intentFor, localIntent, locallyBlocked, moderate, type Model } from './ai.js';
 import { createWicketPush, type SendPush } from './push.js';
 import { realtime } from './realtime.js';
 
@@ -15,7 +16,7 @@ export type AppOptions = {
   hostname?: string; port?: number; interval?: number; maxOvers?: number; seed?: boolean;
   admin?: { email: string; password: string };
   origin?: string; trustedProxies?: string[];
-  model?: Model; moderationRequired?: boolean;
+  model?: Model; moderationRequired?: boolean; limitModelCallers?: boolean;
   vapid?: { publicKey: string; privateKey: string; subject: string };
   sendPush?: SendPush;
 };
@@ -28,17 +29,50 @@ function body(req: Request): Record<string, unknown> {
   return req.body;
 }
 
+async function streamReplay(res: Response, store: Store, since: number, through: number) {
+  const abort = new AbortController();
+  const disconnect = () => abort.abort();
+  res.once('close', disconnect);
+  res.type('json');
+  let cursor = since;
+  try {
+    // The committed watermark is fixed for this response. Read and write one batch at a time.
+    while (cursor < through) {
+      if (res.destroyed) return;
+      const count = Math.min(200, through - cursor);
+      const balls = await store.replay(cursor, count);
+      if (res.destroyed) return;
+      if (balls.length !== count || balls.some((ball, i) => ball.seq !== cursor + i + 1)) {
+        throw new Error('Replay is not contiguous.');
+      }
+      const prefix = cursor === since ? '{"balls":[' : ',';
+      cursor += count;
+      if (!res.write(prefix + JSON.stringify(balls).slice(1, -1))) {
+        await once(res, 'drain', { signal: abort.signal });
+      }
+    }
+    if (!res.destroyed) {
+      res.end(`],"lastSeq":${cursor}}`);
+    }
+  } catch (error) {
+    if (!res.destroyed) throw error;
+  } finally {
+    res.off('close', disconnect);
+  }
+}
+
 export async function createApp(opts: AppOptions) {
-  const maxOvers = opts.maxOvers ?? 5;
+  const maxOvers = opts.maxOvers ?? DEFAULT_MAX_OVERS;
   if (!Number.isInteger(maxOvers) || maxOvers < 1 || maxOvers > 50) throw new Error('MAX_OVERS must be 1–50');
   const key = clientKeys(opts.trustedProxies);
-  const store = await openStore(opts.databaseUrl, maxOvers);
+  const store = await openStore(opts.databaseUrl, maxOvers, opts.limitModelCallers ? { pool: { max: 8 } } : {});
   const expressApp = express();
   expressApp.disable('x-powered-by');
   const server = createServer(expressApp);
   const live = realtime(server, store, opts.origin);
   const auth = createAuth(store);
   const attempts = limiter();
+  const callers = limiter();
   const model = opts.model ?? (async () => null);
   let push: Awaited<ReturnType<typeof createWicketPush>>;
   let stopped = false;
@@ -53,7 +87,7 @@ export async function createApp(opts: AppOptions) {
     try { await write; } finally { enrichmentWrites.delete(write); }
   }
 
-  function step(outcome?: Outcome) {
+  function step(outcome?: Outcome, enrichBall = true) {
     // Serialize commit and publish in this process, including admin-triggered deliveries.
     const next = queue.then(async () => {
       if (stopped) fail(503, 'Match centre is shutting down.');
@@ -62,8 +96,9 @@ export async function createApp(opts: AppOptions) {
       push?.notify(ball);
       if (ball.overRuns !== null || (ball.innings !== inningsBefore && ball.innings % 2 === 1)) live.publish({ type: 'leaderboard' });
       if (summary) live.publish({ type: 'summary', innings: summary.innings, highlights: summary.candidates.slice(0, 3), source: 'rules' });
-      const { batter, bowler, kind, batRuns, extraRuns } = ball;
-      void commentary(model, { batter, bowler, kind, batRuns, extraRuns }).then(async line => {
+      if (!enrichBall) return ball;
+      const { batter, bowler, kind, batRuns, extraRuns, dismissal } = ball;
+      void commentary(model, { batter, bowler, kind, batRuns, extraRuns, dismissal }).then(async line => {
         if (!line || stopped) return;
         await enrich("UPDATE deliveries SET commentary=$1,source='ai' WHERE seq=$2", line, ball.seq);
         live.publish({ type: 'commentary', seq: ball.seq, commentary: line, commentarySource: 'ai' });
@@ -122,8 +157,17 @@ export async function createApp(opts: AppOptions) {
     if (method === 'GET' && endpoint === 'balls') {
       const since = req.query.since === undefined ? null : integer(req.query.since);
       const limit = req.query.limit === undefined ? undefined : integer(req.query.limit);
-      if (since === -1 || (since !== null && since > await store.high()) || (limit !== undefined && (limit < 1 || limit > 1000))) fail(400, 'Invalid ball cursor or limit.');
-      const balls = since === null ? await store.tail(limit) : await store.replay(since, limit ?? 200);
+      if (since === -1 || (limit !== undefined && (limit < 1 || limit > 1000))) fail(400, 'Invalid ball cursor or limit.');
+      if (since !== null) {
+        const through = await store.high();
+        if (since > through) fail(400, 'Invalid ball cursor or limit.');
+        if (limit === undefined) {
+          if (since === through) res.json({ balls: [], lastSeq: since });
+          else await streamReplay(res, store, since, through);
+          return;
+        }
+      }
+      const balls = since === null ? await store.tail(limit) : await store.replay(since, limit);
       res.json({ balls, lastSeq: balls.at(-1)?.seq ?? since ?? 0 }); return;
     }
     if (method === 'GET' && endpoint === 'scorecard') { res.json(await store.scorecard()); return; }
@@ -133,6 +177,7 @@ export async function createApp(opts: AppOptions) {
       attempts(`ask:${ip(req)}`, 40, 60000);
       const question = text(body(req).question, 300);
       if (!question || !clean(question)) fail(400, 'Ask a question up to 300 characters.');
+      if (opts.limitModelCallers && localIntent(question) === 'unsupported') callers(`ai-ask:${ip(req)}`, 3, 60_000);
       res.json({ answer: await store.answer(await intentFor(model, question)) }); return;
     }
     if (method === 'POST' && endpoint === 'predictions') {
@@ -146,7 +191,15 @@ export async function createApp(opts: AppOptions) {
       const user = await auth.authenticate(req.get('authorization')), content = text(body(req).text, 280);
       if (!content || !clean(content)) fail(400, 'Enter a message up to 280 characters.');
       await store.reserveChat(user.id, Date.now());
-      const verdict = await moderate(model, `${user.name}: ${content}`, opts.moderationRequired ?? false);
+      if (locallyBlocked(user.name)) fail(422, 'That display name was blocked by moderation.');
+      const chatModel: Model = (...args) => {
+        if (opts.limitModelCallers) {
+          callers(`ai-chat-user:${user.id}`, 4, 60_000);
+          callers(`ai-chat-ip:${ip(req)}`, 10, 60_000);
+        }
+        return model(...args);
+      };
+      const verdict = await moderate(chatModel, content, opts.moderationRequired ?? false);
       if (verdict === 'block') fail(422, 'That message was blocked by moderation.');
       if (verdict === 'unavailable') fail(503, 'Moderation is temporarily unavailable. Please try again.');
       const message = await store.addChat(user, content);
@@ -197,7 +250,7 @@ export async function createApp(opts: AppOptions) {
   try {
     push = await createWicketPush({ store, vapid: opts.vapid, send: opts.sendPush });
     await auth.initAdmin(opts.admin);
-    if (opts.seed && !await store.high()) for (let i = 0; i < 9; i++) await step();
+    if (opts.seed && !await store.high()) for (let i = 0; i < 9; i++) await step(undefined, false);
     await new Promise<void>((resolve, reject) => {
       server.once('error', reject);
       server.listen(opts.port ?? 0, opts.hostname ?? '127.0.0.1', () => {

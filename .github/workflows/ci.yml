@@ -6,20 +6,6 @@ jobs:
   tests:
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    services:
-      postgres:
-        image: postgres:18-bookworm
-        env:
-          POSTGRES_USER: krikbuzz
-          POSTGRES_PASSWORD: ci-local-only
-          POSTGRES_DB: krikbuzz_test
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U krikbuzz -d krikbuzz_test"
-          --health-interval 2s --health-timeout 5s --health-retries 20
-    env:
-      DATABASE_TEST_URL: postgresql://krikbuzz:ci-local-only@127.0.0.1:5432/krikbuzz_test
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -31,6 +17,9 @@ jobs:
           PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
       - run: npm run build
       - run: npx playwright install --with-deps chromium
-      - run: npm test
+      - name: Run tests against disposable loopback PostgreSQL
+        run: npm run test:local
       - run: npm run check:release
       - run: docker build -t krikbuzz-live:ci .
+      - name: Smoke-test the built image with disposable PostgreSQL
+        run: bash test-run/docker-smoke.sh

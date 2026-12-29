@@ -2,9 +2,9 @@
 
 A mobile-first cricket match centre built for India AI Open Round 2. Follow a simulated India–Australia match ball by ball, open both innings’ scorecards, predict the next over, chat, and ask questions answered from match data. The `demo` match loops with **five overs per side** and a **2.6-second delivery interval** by default while the server is running.
 
-**Try it:** [Public staging demo](https://krikbuzz-five-staging.vercel.app/) · [Release source](https://github.com/AshutoshSingh840/krikbuzz-live/tree/release/verification) · [Architecture](ARCHITECTURE.md)
+**Try it:** [Public staging demo](https://krikbuzz-five-staging.vercel.app/) · [Release source](https://github.com/AshutoshSingh840/krikbuzz-live/tree/main) · [Architecture](ARCHITECTURE.md)
 
-The public demo uses an earlier, rules-only backend. This release includes optional capped AI, the local top-scorer Ask fallback, full HTTP replay, and the **Crease sweep** animation for Match details. These updates have not been deployed to public staging.
+Public staging runs the release with the local top-scorer Ask fallback, full HTTP replay and the **Crease sweep** animation for Match details. It uses rules-based commentary and chat filtering; optional capped AI is off.
 
 ## Tech stack
 
@@ -115,7 +115,7 @@ The internal budget features are `commentary`, `ask`, `moderation`, and `highlig
 
 | Application run | What was used and verified |
 | --- | --- |
-| Default checkout and public staging | No application inference by default. Staging uses an older rules-only backend; local Ask and rules commentary in this release need no token. |
+| Default checkout and public staging | No application inference by default. Staging uses rules-based commentary and filtering; local Ask and rules commentary need no token. |
 | 25 Dec 2026: release acceptance | Production build and 145 local tests (18 Chromium scenarios) passed with mock/loopback providers and no live inference. Tests cover score-before-commentary, grounded Ask/refusals, moderation, and the durable request cap. See [test results](test-run/RESULTS.md). |
 | 25 Dec 2026: Granite rehearsal | Separate synthetic harness: 17 simulated attempts in-process and 17 requests to a loopback HTTP fixture in its wire run. Zero external inference POSTs; actual Granite auth, response quality, latency, neuron usage and charges remain unverified. |
 | 25 Dec 2026: earlier Groq test | A separate, operator-reported Free-plan run used `qwen/qwen3.8-27b` on the prior `8e8b6a0` backend: 17 synthetic requests, no retries, slowest recorded response 2,331 ms. This does not verify Granite, the capped release or the public demo. |
@@ -135,4 +135,4 @@ npm run check:release
 
 Use `QA_CHROME_PATH` instead of downloading Chromium if a compatible Chrome executable is installed. `test:local` runs as an unprivileged user and creates its own disposable loopback PostgreSQL instance; it does not use the Compose database or `.env`. If supplying `DATABASE_TEST_URL` to `npm test`, use only a dedicated local PostgreSQL database whose name contains `test`; the harness creates isolated schemas. `check:release` is a pattern and local-link check, not clearance of reported scanner findings.
 
-The published release’s [GitHub Actions workflow run](https://github.com/AshutoshSingh840/krikbuzz-live/actions/runs/51773485247) passed; the separate [GitGuardian check](https://github.com/AshutoshSingh840/krikbuzz-live/runs/160056206824) failed and remains open. Before submission, close the hosted load/replay, device, applicable live AI and free-host uptime gates. See the [release runbook](docs/release-runbook.md), [task list](TASKS.txt), and [submission handoff](docs/submission.md).
+The deployed release’s [GitHub Actions workflow run](https://github.com/AshutoshSingh840/krikbuzz-live/actions/runs/52468550875) passed; the separate [GitGuardian check](https://github.com/AshutoshSingh840/krikbuzz-live/runs/162314449681) failed and remains open. Hosted 50-client acceptance, device checks, any required live AI acceptance, and free-host uptime through 31 January remain open. See the [release runbook](docs/release-runbook.md), [task list](TASKS.txt), and [submission handoff](docs/submission.md).

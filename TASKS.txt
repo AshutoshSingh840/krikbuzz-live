@@ -43,16 +43,15 @@ Launch and submission
 [ ] RELEASE-03: Hosted screen reader, physical microphone, wicket alerts and
     offline reload. Use test-run/device-checklist.md.
 [x] RELEASE-04: Initial public files/history were reviewed and pattern-scanned.
-[ ] RELEASE-05: Verification workflow passed on 41616ac (run 51773485247).
-    GitGuardian failed; the existing Docker fixture findings still need review.
-[ ] RELEASE-06: Existing free staging passed basic smoke on earlier source. The
-    updated source is on release/verification but not deployed. Resolve
-    DB expiry before the public uptime requirement ends on 31 January 2027.
+[ ] RELEASE-05: Verification workflow passed on deployed source 797342a
+    (run 52468550875). GitGuardian failed; the Docker fixture alert remains open.
+[ ] RELEASE-06: Source 797342a is deployed on Vercel and Render; public smoke
+    passed. Resolve DB expiry before the uptime requirement ends on 31 January 2027.
 [ ] RELEASE-06A: Optional keepalive stays off pending eligibility and shared hours.
 [ ] RELEASE-07: Verify 50 hosted clients with <1 s end-to-end latency and ordered
     replay, on an authorized target with a measured clock uncertainty bound.
-[ ] RELEASE-08: Portal has not been submitted. Fields and copy: docs/submission.md.
-    Deadline: 27 December 2026, 11:59 PM IST. Links lock after submission.
+[ ] RELEASE-08: Verify the final portal confirmation and judging readiness.
+    See docs/submission.md.
 
 Optional and deferred
 [ ] G1: Multi-instance fan-out is out of scope; run one simulator and API replica.

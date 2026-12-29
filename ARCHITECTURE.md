@@ -20,7 +20,7 @@ flowchart LR
     Push -.->|Web Push| Browser
 ```
 
-The API, simulator, AI adapter and `ws` hub run in the **same process**. HTTPS/WSS is used on the public deployment; loopback uses HTTP/WS. The dotted edges are optional. Public staging currently serves the earlier rules-only backend. [`apps/api/src/app.ts`](apps/api/src/app.ts) wires the process; the [Vite build](apps/web/vite.config.ts) bundles the client and emits the service worker.
+The API, simulator, AI adapter and `ws` hub run in the **same process**. HTTPS/WSS is used on the public deployment; loopback uses HTTP/WS. The dotted edges are optional. Public staging runs the release backend with AI off and rules-based commentary and chat filtering. [`apps/api/src/app.ts`](apps/api/src/app.ts) wires the process; the [Vite build](apps/web/vite.config.ts) bundles the client and emits the service worker.
 
 ## Live scoring and reconnect
 
